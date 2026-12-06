@@ -361,6 +361,10 @@ public class PCPart : MonoBehaviour
         if (IsInstalled && !IsHeld) Hold(InstalledSocket);
         CheckOffDesk();
         ApplyLock();
+        // While a part or tool is picked, installed parts let the ray pass through to the screws
+        // and slots on and behind them. With nothing picked, pointing at them shows their info.
+        bool rayOff = IsInstalled && TapPlacer.Instance != null && TapPlacer.Instance.Selected != null;
+        if (ray != null && ray.enabled == rayOff) ray.enabled = !rayOff;
         UpdateInspect(raySelected);
 
         Color? tint = null;
