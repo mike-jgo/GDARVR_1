@@ -121,6 +121,7 @@ public static partial class PCBenchSetup
         ClearStandingSpot(player, forward);
         AddCaseArea(root.transform, root.GetComponent<PCBuildController>());
         ReplaceRoomMonitors(root.transform);
+        BuildRoom();
         BuildModes(root.transform);
 
         EnsureFolder(PrefabFolder);

@@ -9,7 +9,8 @@ public static partial class PCBenchSetup
     const string ModelFolder = "Assets/Models/PCBuilder";
     const string ModelPrefabFolder = "Assets/Prefabs/PCBuilder/Models";
     static readonly string[] PartModels = { "Case", "PSU", "Case Fan", "Thermal Paste", "Screwdriver", "Screw", "CPU Cooler", "GPU", "SSD", "Phone", "Monitor", "HDMI Plug",
-                                                 "ATX Plug", "8-pin Plug", "Power Plug", "EPS Header", "Power Strip", "USB Stick" };
+                                                 "ATX Plug", "8-pin Plug", "Power Plug", "EPS Header", "Power Strip", "USB Stick",
+                                                 "Office Chair", "Door", "Window" };
 
     [MenuItem("VR PC Builder/Build Part Models")]
     static void BuildPartModels()

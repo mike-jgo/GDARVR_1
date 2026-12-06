@@ -1,5 +1,6 @@
 """Builds the VR PC Builder part models in Blender (5.x): case, PSU, case fan, thermal paste,
-screwdriver, screw, CPU cooler, GPU, SSD, phone, monitor, HDMI plug, power plugs, CPU power header and power strip.
+screwdriver, screw, CPU cooler, GPU, SSD, phone, monitor, HDMI plug, power plugs, CPU power header, power strip
+and USB stick, plus the room's office chair, door and window.
 Real-world metres, each model in its own collection under an empty
 named after the part, centred on the origin.
 
@@ -767,7 +768,93 @@ def build_usb_stick():
     parent_all("USB Stick", [stick], c)
 
 
+# ---------- room ----------
+
+def build_office_chair():
+    """Office chair: five-star base 0.64 m across on casters, gas lift, seat top at 0.53 m, backrest to
+    about 1.04 m, armrests. Bottom at z 0, seat front towards -y."""
+    clear_coll("Office Chair"); c = coll("Office Chair")
+    fabric = mat("Chair Fabric", (0.035,0.05,0.075), rough=0.95)
+    plastic = mat("Chair Plastic", (0.02,0.02,0.022), rough=0.6)
+    metal = mat("Chair Metal", (0.45,0.46,0.48), metal=1.0, rough=0.35)
+    parts = []
+    # Base: five legs sloping down from the hub, a caster under each tip.
+    parts.append(cyl("Hub", (0, 0, 0.085), 0.045, 0.05, plastic, c, seg=24))
+    for i in range(5):
+        a = -90 + 72 * i
+        ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+        leg = box(f"Leg {i}", (0.17 * ca, 0.17 * sa, 0.072), (0.29, 0.045, 0.03), plastic, c, rot=(0, 5, a))
+        bevel(leg, 0.008, seg=2); parts.append(leg)
+        parts.append(box(f"Caster Fork {i}", (0.31 * ca, 0.31 * sa, 0.052), (0.03, 0.035, 0.03), plastic, c, rot=(0, 0, a)))
+        parts.append(cyls(f"Caster {i}", [((0.31 * ca, 0.31 * sa, 0.026), 0.026, 0.024, "x", 20, None, (0, 0, a + 90))], plastic, c))
+    # Gas lift: a plastic cover over the lower tube, the chrome piston above it.
+    parts.append(cyl("Lift Cover", (0, 0, 0.2), 0.03, 0.18, plastic, c, seg=24))
+    parts.append(cyl("Piston", (0, 0, 0.35), 0.014, 0.12, metal, c, seg=20))
+    parts.append(box("Mechanism", (0, 0.01, 0.425), (0.2, 0.22, 0.04), plastic, c))
+    parts.append(box("Lever", (0.15, -0.02, 0.418), (0.1, 0.014, 0.01), plastic, c))
+    # Seat: a plastic shell under a padded cushion.
+    parts.append(box("Seat Shell", (0, 0, 0.455), (0.5, 0.48, 0.022), plastic, c))
+    cushion = box("Seat Cushion", (0, 0, 0.495), (0.49, 0.47, 0.07), fabric, c); bevel(cushion, 0.025, seg=4); parts.append(cushion)
+    # Backrest on a spine from the back of the seat, leaning back a little.
+    parts.append(box("Back Bracket", (0, 0.23, 0.44), (0.06, 0.12, 0.02), plastic, c))
+    parts.append(box("Spine", (0, 0.29, 0.6), (0.06, 0.025, 0.32), plastic, c, rot=(-8, 0, 0)))
+    back = box("Back Cushion", (0, 0.315, 0.78), (0.46, 0.07, 0.52), fabric, c, rot=(-10, 0, 0)); bevel(back, 0.03, seg=4); parts.append(back)
+    shell = box("Back Shell", (0, 0.355, 0.78), (0.44, 0.02, 0.49), plastic, c, rot=(-10, 0, 0)); bevel(shell, 0.008, seg=2); parts.append(shell)
+    # Armrests.
+    for sx in (-1, 1):
+        parts.append(box(f"Arm Mount {sx}", (sx * 0.22, 0.02, 0.44), (0.07, 0.05, 0.02), plastic, c))
+        parts.append(box(f"Arm Post {sx}", (sx * 0.255, 0.02, 0.57), (0.03, 0.05, 0.24), plastic, c))
+        pad = box(f"Arm Pad {sx}", (sx * 0.255, 0.0, 0.69), (0.07, 0.26, 0.035), plastic, c); bevel(pad, 0.012, seg=3); parts.append(pad)
+    chair = join("Office Chair Mesh", parts, c); smooth(chair, 40)
+    parent_all("Office Chair", [chair], c)
+
+
+def build_door():
+    """Office door, 0.9 x 2.1 m leaf in a frame 1.04 x 2.17 m: bottom at z 0, centred on x, the frame
+    0.07 m deep around y 0. Room side towards -y, lever handles on both faces at +x, hinges at -x."""
+    clear_coll("Door"); c = coll("Door")
+    wood = mat("Door Wood", (0.42,0.27,0.16), rough=0.6)
+    panel_m = mat("Door Panel", (0.34,0.21,0.12), rough=0.65)
+    frame_m = mat("Door Frame", (0.82,0.82,0.8), rough=0.5)
+    metal = mat("Door Metal", (0.62,0.63,0.65), metal=1.0, rough=0.3)
+    parts = []
+    parts.append(box("Leaf", (0, 0, 1.0525), (0.894, 0.04, 2.095), wood, c))
+    for sy in (-1, 1):
+        y = sy * 0.0215
+        parts.append(boxes(f"Panels {sy}", [((0, y, 1.5), (0.62, 0.004, 0.86)), ((0, y, 0.56), (0.62, 0.004, 0.72))], panel_m, c))
+        parts.append(cyls(f"Rose {sy}", [((0.36, sy * 0.025, 1.0), 0.028, 0.01, "y", 24)], metal, c))
+        parts.append(cyls(f"Neck {sy}", [((0.36, sy * 0.036, 1.0), 0.009, 0.022, "y", 16)], metal, c))
+        lever = box(f"Lever {sy}", (0.305, sy * 0.047, 1.0), (0.13, 0.018, 0.018), metal, c); bevel(lever, 0.005, seg=2); parts.append(lever)
+    parts.append(box("Kick Plate", (0, -0.0212, 0.12), (0.8, 0.002, 0.2), metal, c))
+    parts.append(boxes("Hinges", [((-0.448, 0, z), (0.012, 0.03, 0.1)) for z in (0.25, 1.05, 1.85)], metal, c))
+    frame = boxes("Frame", [((-0.485, 0, 1.085), (0.07, 0.07, 2.17)), ((0.485, 0, 1.085), (0.07, 0.07, 2.17)),
+                            ((0, 0, 2.135), (1.04, 0.07, 0.07))], frame_m, c)
+    parts.append(frame)
+    door = join("Door Mesh", parts, c); smooth(door, 40)
+    parent_all("Door", [door], c)
+
+
+def build_window():
+    """Window for a 1.2 x 1.2 m opening: frame with a middle mullion, trim and a sill on the room side.
+    Origin at the centre of the opening, room side towards -y. No glass (Unity adds a see-through pane)."""
+    clear_coll("Window"); c = coll("Window")
+    frame_m = mat("Window Frame", (0.86,0.87,0.87), rough=0.4)
+    sill_m = mat("Window Sill", (0.78,0.78,0.76), rough=0.45)
+    W, H, p, d = 1.2, 1.2, 0.06, 0.08
+    parts = []
+    frame = boxes("Frame", [((0, 0, H / 2 - p / 2), (W, d, p)), ((0, 0, -H / 2 + p / 2), (W, d, p)),
+                            ((-W / 2 + p / 2, 0, 0), (p, d, H - 2 * p)), ((W / 2 - p / 2, 0, 0), (p, d, H - 2 * p)),
+                            ((0, 0, 0), (0.04, 0.06, H - 2 * p))], frame_m, c)
+    parts.append(frame)
+    parts.append(boxes("Trim", [((0, -0.045, H / 2 + 0.025), (W + 0.1, 0.01, 0.05)),
+                                ((-W / 2 - 0.025, -0.045, 0), (0.05, 0.01, H)), ((W / 2 + 0.025, -0.045, 0), (0.05, 0.01, H))], frame_m, c))
+    sill = box("Sill", (0, -0.08, -H / 2 - 0.015), (W + 0.1, 0.16, 0.03), sill_m, c); bevel(sill, 0.008, seg=2); parts.append(sill)
+    window = join("Window Mesh", parts, c); smooth(window, 40)
+    parent_all("Window", [window], c)
+
+
 if __name__ == "__main__":
     for build in (build_case, build_psu, build_case_fan, build_thermal_paste, build_screwdriver, build_screw, build_cpu_cooler, build_gpu, build_ssd, build_phone, build_monitor, build_hdmi_plug,
-                  build_atx_plug, build_eight_pin_plug, build_power_plug, build_eps_header, build_power_strip, build_usb_stick):
+                  build_atx_plug, build_eight_pin_plug, build_power_plug, build_eps_header, build_power_strip, build_usb_stick,
+                  build_office_chair, build_door, build_window):
         build()
