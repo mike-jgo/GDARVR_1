@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Events;
+using CharacterController = Oculus.Interaction.Locomotion.CharacterController;
 
 // Runs one stage of the build (Stage 1 the motherboard, Stage 2 the case, Stage 3 cables and
 // power-on, Stage 4 the operating system): shows part info, the
@@ -74,6 +75,7 @@ public class PCBuildController : MonoBehaviour
     {
         int partLayer = LayerMask.NameToLayer(PartLayer), boundsLayer = LayerMask.NameToLayer(RoomBoundsLayer);
         if (partLayer >= 0 && boundsLayer >= 0) Physics.IgnoreLayerCollision(partLayer, boundsLayer, true);
+        IgnorePlayerPartCollisions();
         const int rate = 44100;
         selectClip = Tones(rate, 0.07f, 0.35f, 880f);
         fitClip = Tones(rate, 0.09f, 0.4f, 660f, 990f);
@@ -82,6 +84,18 @@ public class PCBuildController : MonoBehaviour
         removeClip = Tones(rate, 0.06f, 0.35f, 990f, 660f);
         messageClip = Tones(rate, 0.08f, 0.35f, 1200f, 0f, 1200f);
         completeClip = Tones(rate, 0.12f, 0.45f, 523.25f, 659.25f, 783.99f, 1046.5f);
+    }
+
+    // Meta's movement queries and its physical capsule both need to ignore loose parts.
+    public static void IgnorePlayerPartCollisions()
+    {
+        int layer = LayerMask.NameToLayer(PartLayer);
+        if (layer < 0) return;
+        foreach (var player in FindObjectsByType<CharacterController>(FindObjectsInactive.Include))
+        {
+            player.LayerMask &= ~(1 << layer);
+            foreach (var collider in player.GetComponents<Collider>()) collider.excludeLayers |= 1 << layer;
+        }
     }
 
     private System.Collections.Generic.IEnumerable<PCPart> AllParts()

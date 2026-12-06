@@ -192,4 +192,107 @@ public static class PCBenchDebug
         if (ok) Debug.Log("PC_SNAP_CHECKS_OK: correct pose, too far, wrong rotation, forgiving alignment");
         else Debug.LogError("PC snap rule regression check failed.");
     }
+
+    [MenuItem("VR PC Builder/Debug/Check Thermal Paste Alignment")]
+    public static void CheckThermalPasteAlignment()
+    {
+        var bench = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/PCBuilder/PCBuildBench.prefab");
+        var paste = System.Array.Find(bench.GetComponentsInChildren<PCPart>(true), p => p.partName == "Thermal Paste");
+        var socket = paste.sockets[0];
+        foreach (var frame in new[] { Quaternion.identity, Quaternion.Euler(0, 90, 0), Quaternion.Euler(35, -20, 75) })
+        {
+            var target = frame * socket.rotation;
+            for (int roll = 0; roll < 360; roll += 15)
+            {
+                var rotation = target * Quaternion.AngleAxis(roll, Vector3.forward);
+                if (!PCPart.Fits(Vector3.zero, rotation, Vector3.zero, target, paste.snapDistance, paste.snapAngle, paste.ignoreSnapRoll))
+                    throw new System.Exception($"Paste rejected nozzle-down roll {roll}.");
+            }
+            foreach (float tilt in new[] { 30f, 60f, 90f, 180f })
+            {
+                bool fits = PCPart.Fits(Vector3.zero, target * Quaternion.Euler(tilt, 0, 0), Vector3.zero,
+                    target, paste.snapDistance, paste.snapAngle, paste.ignoreSnapRoll);
+                if (fits != (tilt <= paste.snapAngle)) throw new System.Exception($"Paste tilt check failed at {tilt}.");
+            }
+            if (PCPart.Fits(Vector3.one, target, Vector3.zero, target, paste.snapDistance, paste.snapAngle, paste.ignoreSnapRoll))
+                throw new System.Exception("Paste accepted a position outside its snap distance.");
+        }
+        if (PCPart.Fits(Vector3.zero, Quaternion.Euler(0, 0, 90), Vector3.zero, Quaternion.identity, 0.06f, 30f))
+            throw new System.Exception("Keyed parts must still reject incorrect roll.");
+        Debug.Log("PC_PASTE_CHECKS_OK: all rolls, rotated boards, tilt and distance limits, keyed parts");
+    }
+
+    [MenuItem("VR PC Builder/Debug/Check Player Part Collisions")]
+    public static void CheckPlayerPartCollisions()
+    {
+        var scene = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
+        var physics = scene.GetPhysicsScene();
+        var player = new GameObject("Part collision regression player");
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(player, scene);
+        try
+        {
+            var capsule = player.AddComponent<CapsuleCollider>();
+            capsule.height = 1.4f;
+            capsule.radius = 0.25f;
+            player.transform.position = Vector3.up;
+            player.AddComponent<Rigidbody>().isKinematic = true;
+            var controller = player.AddComponent<Oculus.Interaction.Locomotion.CharacterController>();
+            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(part, scene);
+            part.layer = LayerMask.NameToLayer(PCBuildController.PartLayer);
+            part.transform.localScale = Vector3.one * 0.1f;
+            Vector3 start = new Vector3(0.2f, 1, 0);
+            part.transform.position = start;
+            var body = part.AddComponent<Rigidbody>();
+            body.useGravity = false;
+            Physics.SyncTransforms();
+            for (int i = 0; i < 20; i++) physics.Simulate(0.02f);
+            if (Vector3.Distance(body.position, start) < 0.01f)
+                throw new System.Exception("Collision check did not reproduce the capsule pushing a loose part.");
+
+            // Include inactive locomotion bodies, which may be enabled after a game mode is picked.
+            player.SetActive(false);
+            // Preview-scene objects are excluded from Unity's scene-wide object searches.
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(player, UnityEngine.SceneManagement.SceneManager.GetActiveScene());
+            int parts = 1 << LayerMask.NameToLayer(PCBuildController.PartLayer);
+            int room = 1 << LayerMask.NameToLayer(PCBuildController.RoomBoundsLayer);
+            controller.LayerMask = ~0;
+            capsule.excludeLayers = 1 << 2;
+            PCBuildController.IgnorePlayerPartCollisions();
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(player, scene);
+            if (controller.LayerMask != ~parts || capsule.excludeLayers != ((1 << 2) | parts))
+                throw new System.Exception("Player queries and capsule must exclude only the parts layer, preserving other masks.");
+            if ((controller.LayerMask & room) == 0 || (capsule.excludeLayers & room) != 0)
+                throw new System.Exception("The player must still collide with room bounds.");
+            if (Physics.GetIgnoreLayerCollision(LayerMask.NameToLayer(PCBuildController.PartLayer), 0))
+                throw new System.Exception("Loose parts must still collide with desk and floor surfaces.");
+
+            player.SetActive(true);
+            body.position = start;
+            body.linearVelocity = body.angularVelocity = Vector3.zero;
+            Physics.SyncTransforms();
+            for (int i = 0; i < 20; i++) physics.Simulate(0.02f);
+            if (Vector3.Distance(body.position, start) > 0.001f)
+                throw new System.Exception("The player capsule still pushed the loose part.");
+
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(floor, scene);
+            floor.transform.position = Vector3.down * 0.5f;
+            floor.transform.localScale = new Vector3(10, 1, 10);
+            body.useGravity = true;
+            Physics.SyncTransforms();
+            for (int i = 0; i < 100; i++) physics.Simulate(0.02f);
+            if (Mathf.Abs(body.position.y - 0.05f) > 0.01f)
+                throw new System.Exception("Loose parts must still fall and land on solid surfaces.");
+            Debug.Log("PC_PLAYER_COLLISION_CHECKS_OK: reproduced capsule push, prevented push, preserved falling and surface contact");
+        }
+        finally { UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene); }
+    }
+
+    public static void CheckPartInteractions()
+    {
+        CheckSnapRules();
+        CheckThermalPasteAlignment();
+        CheckPlayerPartCollisions();
+    }
 }

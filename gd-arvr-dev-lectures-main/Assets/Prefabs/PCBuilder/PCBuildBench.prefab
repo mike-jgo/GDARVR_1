@@ -7563,6 +7563,7 @@ MonoBehaviour:
   ghostIndicators: 1
   snapDistance: 0.04
   snapAngle: 40
+  ignoreSnapRoll: 1
   requires:
   - {fileID: 1785683596207048537}
   needs:

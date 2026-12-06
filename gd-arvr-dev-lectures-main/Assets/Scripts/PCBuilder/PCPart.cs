@@ -41,6 +41,8 @@ public class PCPart : MonoBehaviour
     public bool ghostIndicators;
     public float snapDistance = 0.06f;
     public float snapAngle = 30f;
+    [Tooltip("Only match the forward axis when snapping (a syringe may roll around its nozzle).")]
+    public bool ignoreSnapRoll;
     [Tooltip("Parts that must be installed before this one fits (build order; Leisure mode skips it).")]
     public PCPart[] requires;
     [Tooltip("Parts that must physically be in place first, in every mode (the CPU under the paste).")]
@@ -231,8 +233,9 @@ public class PCPart : MonoBehaviour
     }
 
     public static bool Fits(Vector3 position, Quaternion rotation, Vector3 target, Quaternion orientation,
-        float distance, float angle) => Vector3.Distance(position, target) <= distance
-            && Quaternion.Angle(rotation, orientation) <= angle;
+        float distance, float angle, bool ignoreRoll = false) => Vector3.Distance(position, target) <= distance
+            && (ignoreRoll ? Vector3.Angle(rotation * Vector3.forward, orientation * Vector3.forward)
+                : Quaternion.Angle(rotation, orientation)) <= angle;
 
     public static bool IsOccupied(Transform socket)
     {
@@ -360,7 +363,7 @@ public class PCPart : MonoBehaviour
             float d = Vector3.Distance(transform.position, socket.position);
             if (d < snapDistance * 1.2f * socket.lossyScale.x) nearOwnSlot = true;
             if (missing == null && string.IsNullOrEmpty(incompatible) && d < best && Fits(transform.position, transform.rotation, socket.position, socket.rotation,
-                    snapDistance * socket.lossyScale.x, snapAngle))
+                    snapDistance * socket.lossyScale.x, snapAngle, ignoreSnapRoll))
             {
                 best = d;
                 aligned = socket;

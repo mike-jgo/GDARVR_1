@@ -135,6 +135,7 @@ public static partial class PCBenchSetup
             "Put thermal paste on the CPU: hold the syringe nozzle-down just above the CPU and let go.",
             new Vector3(0.40f, 0, 0.13f), Quaternion.identity);
         pastePart.installedVisual = blob;
+        pastePart.ignoreSnapRoll = true;
         pastePart.requires = new[] { board };
         pastePart.needs = new[] { cpu };
         GhostSlots(pastePart);
