@@ -753,6 +753,7 @@ public static partial class PCBenchSetup
         foreach (var stage in stages) if (stage.inventory != null) stage.inventory.settings = menu.settings;
         guide.settings = menu.settings;
         BuildTapping(root, stages);
+        BuildTouch(root, stages, menu);
     }
 
     // Point-and-tap building (TapPlacer) and a floor marker in front of each table that the ray can

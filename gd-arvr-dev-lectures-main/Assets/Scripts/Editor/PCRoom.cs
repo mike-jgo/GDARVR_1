@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using Oculus.Interaction;
+using Oculus.Interaction.Editor.QuickActions;
 using UnityEngine;
 
 // The office around the benches. The room's two see-through walls (ROOM/Wall3 south, ROOM/Wall4 east)
@@ -97,8 +99,29 @@ public static partial class PCBenchSetup
             southFace.z + gap + serverBounds.extents.z) - serverBounds.center;
         AddBoxCollider(server);
 
-        ReplaceChair(root, floorTop);
+        var westBounds = west.GetComponent<Renderer>().bounds;
+        var north = room.transform.Find("Wall2");
+        float northZ = north != null ? north.GetComponent<Renderer>().bounds.min.z : float.MaxValue;
+        var chair = ReplaceChair(root, floorTop);
+        Vector2 roomMin = new Vector2(westBounds.max.x, southBounds.max.z), roomMax = new Vector2(eastBounds.min.x, northZ);
+        MakeMovable(chair, roomMin, roomMax);
+        // The room's stools move too; they had no collider.
+        foreach (var name in new[] { "Stool", "Stool (1)" })
+        {
+            var stool = room.transform.Find("Furniture/" + name);
+            if (stool == null) continue;
+            // Undo the last build's grab set-up first.
+            for (int i = stool.childCount - 1; i >= 0; i--)
+                if (stool.GetChild(i).name.StartsWith("ISDK_")) Object.DestroyImmediate(stool.GetChild(i).gameObject);
+            if (stool.TryGetComponent<MovableChair>(out var oldMovableChair)) Object.DestroyImmediate(oldMovableChair);
+            if (stool.TryGetComponent<Grabbable>(out var oldGrabbable)) Object.DestroyImmediate(oldGrabbable);
+            if (stool.TryGetComponent<Rigidbody>(out var oldRigidbody)) Object.DestroyImmediate(oldRigidbody);
+            if (stool.TryGetComponent<Collider>(out var oldCollider)) Object.DestroyImmediate(oldCollider);
+            AddBoxCollider(stool.gameObject);
+            MakeMovable(stool.gameObject, roomMin, roomMax);
+        }
         BuildOutside(root, southBounds, eastBounds);
+        AddRoomFlavor(room.transform, root);
         Debug.Log("PC_ROOM_OK: walls, windows, door, server cabinet, chair and street built under ROOM/" + RoomAdditionsName);
     }
 
@@ -222,7 +245,7 @@ public static partial class PCBenchSetup
     // Hides the room's untextured chair and puts our office chair at the end of the Stage 1 desk,
     // facing it squarely: turned at an angle its footprint would reach the south wall or the
     // player's standing spot (ClearStandingSpot keeps 0.35 m clear).
-    static void ReplaceChair(Transform root, float floorTop)
+    static GameObject ReplaceChair(Transform root, float floorTop)
     {
         var old = GameObject.Find("ROOM/OfficeChair1");
         if (old != null)
@@ -235,6 +258,70 @@ public static partial class PCBenchSetup
         chair.transform.localScale = Vector3.one * WorldScale;
         chair.transform.SetPositionAndRotation(new Vector3(-4.3f, floorTop, -9.75f), Quaternion.LookRotation(Vector3.right, Vector3.up));
         AddBoxCollider(chair);
+        return chair;
+    }
+
+    // Lines shown when the player touches the furniture (FingerPoke). The two work tables have none:
+    // hands brush them all the time while building.
+    static void AddRoomFlavor(Transform room, Transform pcRoom)
+    {
+        void Add(string path, string title, string text)
+        {
+            var t = room.Find(path);
+            if (t != null) AddFlavor(t.gameObject, title, text);
+        }
+        Add("Furniture/Stool", "Stool", "Grab it to move it.");
+        Add("Furniture/Stool (1)", "Stool", "Grab it to move it.");
+        Add("Furniture/Closet", "Closet", "Spare cables, boxes and anti-static bags.");
+        Add("Furniture/Table1", "Side table", "Nothing to build here.");
+        Add("Furniture/Table2", "Spare bench", "Room for another build.");
+        Add("Objects/Keyboard (1)", "Keyboard", "USB keyboard for the office PCs.");
+        Add("Objects/Mousepad", "Mouse pad", "Gives the mouse a steady surface.");
+        Add("Objects/Mouse", "Mouse", "USB optical mouse.");
+        Add("Objects/Pencil", "Pencil", "For labelling cables.");
+        Add("Objects/PencilHolder", "Pencil holder", "Pens and pencils.");
+        Add("Objects/PenBlue", "Pen", "For notes.");
+        Add("Objects/PenRed", "Pen", "For notes.");
+        Add("Objects/FountainPen", "Fountain pen", "Someone's good pen.");
+        Add("Objects/CPU", "Office PC", "A finished tower, built like yours.");
+        Add("Objects/FireExtinguisher", "Fire extinguisher", "CO2, safe on electrical fires. Never use water on electronics.");
+        Add("Objects/JewelryBox", "Small box", "Keeps spare screws from getting lost.");
+        Add("Objects/Smartphone", "Phone", "Someone left their phone here.");
+        Add("Objects/SpiralNotebook", "Notebook", "Build notes: what goes where.");
+        Add("Objects/SpiralNotebook (1)", "Notebook", "Build notes: what goes where.");
+        Add("Objects/Scissors", "Scissors", "For cable ties, never for wires.");
+        Add("Objects/Flashlight", "Flashlight", "Lights up the inside of a dark case.");
+        Add("Objects/Coaster", "Coaster", "Keep drinks off the bench.");
+        Add("Objects/Mug", "Mug", "Keep drinks away from open PCs.");
+        foreach (Transform t in room.Find("Objects"))
+            if (t.name.StartsWith("PC Monitor")) AddFlavor(t.gameObject, "Office monitor", "Same model as the one on the case table.");
+        foreach (Transform t in pcRoom)
+        {
+            if (t.name == "Window") AddFlavor(t.gameObject, "Window", "The street outside.");
+            else if (t.name == "Door") AddFlavor(t.gameObject, "Door", "Finish the build first.");
+            else if (t.name == "Server Cabinet") AddFlavor(t.gameObject, "Server cabinet", "A rack for servers and network gear.");
+            else if (t.name == "Office Chair") AddFlavor(t.gameObject, "Office chair", "Grab it to move it.");
+        }
+    }
+
+    // Grab (hand or grip) slides the chair over the floor; it stays upright and inside the room
+    // (`min`/`max` are the walls' inner faces, x and z).
+    static void MakeMovable(GameObject chair, Vector2 min, Vector2 max)
+    {
+        QuickActionsAPI.AddGrabInteraction(chair);
+        var body = chair.GetComponent<Rigidbody>();
+        body.isKinematic = true;
+        body.useGravity = false;
+        var grabSettings = new SerializedObject(chair.GetComponent<Grabbable>());
+        grabSettings.FindProperty("_kinematicWhileSelected").boolValue = true;
+        grabSettings.FindProperty("_throwWhenUnselected").boolValue = false;
+        grabSettings.ApplyModifiedPropertiesWithoutUndo();
+        var movable = chair.AddComponent<MovableChair>();
+        movable.floorY = chair.transform.position.y;
+        var b = RendererBounds(chair);
+        float margin = Mathf.Max(b.extents.x, b.extents.z);
+        movable.roomMin = min + Vector2.one * margin;
+        movable.roomMax = max - Vector2.one * margin;
     }
 
     // Ground, a pavement round the building, two roads and rows of low buildings east and south.

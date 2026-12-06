@@ -632,6 +632,13 @@ public class PCPart : MonoBehaviour
     // Briefly highlights the part and its slots, e.g. when it is picked in the inventory.
     public void Flash(float seconds = 2f) => flashUntil = Time.time + seconds;
 
+    // Touched with a fingertip (FingerPoke): teal for a moment and its info, like the ray.
+    public void Poke()
+    {
+        Flash(1f);
+        Selected?.Invoke(this);
+    }
+
     private void SetTint(Color? tint)
     {
         if (tint == shownTint || materials == null) return;

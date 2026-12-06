@@ -47,11 +47,13 @@ public static partial class PCBenchSetup
             bool interaction = behaviour is IInteractable || behaviour is Grabbable
                 || behaviour is InteractableUnityEventWrapper || behaviour is Selectfeedback || behaviour is GrabFeedback;
             if (!interaction) continue;
-            // The bench keeps its parts and its panels' buttons.
+            // The bench keeps its parts, its panels' buttons and grab bars.
             bool onBench = false;
             foreach (var bench in Object.FindObjectsByType<PCBuildController>(FindObjectsInactive.Include))
                 if (behaviour.transform.IsChildOf(bench.transform)) { onBench = true; break; }
             if (onBench) continue;
+            // So do the chairs the player can move.
+            if (behaviour.GetComponentInParent<MovableChair>(true) != null) continue;
             Undo.RecordObject(behaviour, "Disable non-PC interactions");
             behaviour.enabled = false;
             PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);

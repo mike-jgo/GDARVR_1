@@ -5,7 +5,8 @@ using UnityEngine.UI;
 // The guide and the item catalogue on a floating panel, opened with Guide on the settings panel
 // and shown in its place. Two tabs: the guide (next step) and the catalogue (every part and tool,
 // paged with < and >). Settings goes back, Main menu and Close work as on the settings panel.
-// In Story it also pops up in front of the player on the guide tab when the step changes.
+// In Story it also pops up in front of the player on the guide tab when the step changes, or where
+// the player last dragged it by its grab bar while they are still within 1 m of that spot.
 public class GuidePanel : MonoBehaviour
 {
     public GameObject content;
@@ -24,10 +25,12 @@ public class GuidePanel : MonoBehaviour
     private int index;
     private PhoneGuide guideText;
     private GameMode lastMode;
+    private PanelHandle handle;
 
     private void Awake()
     {
         guideText = GetComponent<PhoneGuide>();
+        handle = GetComponentInChildren<PanelHandle>(true);
         guideTab.onClick.AddListener(() => ShowPage(guidePage));
         catalogueTab.onClick.AddListener(() => ShowPage(cataloguePage));
         previousButton.onClick.AddListener(() => Page(-1));
@@ -65,9 +68,21 @@ public class GuidePanel : MonoBehaviour
     private void PopUp()
     {
         if (GameSession.Mode != GameMode.Story || settings.content.activeSelf) return;
-        StartMenu.PlaceInFront(transform, settings.distance, settings.drop);
+        if (!KeepPlayerSpot()) StartMenu.PlaceInFront(transform, settings.distance, settings.drop);
         ShowPage(guidePage);
         content.SetActive(true);
+    }
+
+    // The player dragged it somewhere and is still within 1 m (real) of it.
+    private bool KeepPlayerSpot()
+    {
+        if (handle == null || !handle.PlacedByPlayer) return false;
+        var rig = FindAnyObjectByType<OVRCameraRig>();
+        if (rig == null) return false;
+        float scale = transform.parent != null ? transform.parent.lossyScale.y : 1f;
+        Vector3 d = transform.position - rig.centerEyeAnchor.position;
+        d.y = 0;
+        return d.magnitude < 1f * scale;
     }
 
     // Opens on the guide tab where `at` (the settings panel) is.
