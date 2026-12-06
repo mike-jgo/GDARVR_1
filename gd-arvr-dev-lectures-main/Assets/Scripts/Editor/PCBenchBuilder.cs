@@ -488,32 +488,12 @@ public static partial class PCBenchSetup
 
     static InfoPanel BuildInfoPanel(Transform root, Vector3 center, float width, float yaw)
     {
-        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(ComponentPanelPath);
-        if (prefab == null) throw new System.Exception("ComponentUI_Sample prefab not found.");
-        var panel = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root);
-        panel.name = "Info Panel";
-        FitCanvas(panel, root.TransformPoint(center), width, yaw);
+        var panel = new GameObject("Info Panel");
+        panel.transform.SetParent(root, false);
+        panel.transform.localPosition = center;
+        panel.transform.localRotation = Quaternion.Euler(0, yaw, 0);
         var info = panel.AddComponent<InfoPanel>();
-        info.content = panel.transform.Find("Canvas").gameObject;
-        info.title = FindText(panel, "Canvas/Panel/NamePanel/Text (TMP)");
-        info.specs = FindText(panel, "Canvas/Panel/SpecsPanel/Specs");
-        info.functions = FindText(panel, "Canvas/Panel/FunctionsPanel/Scroll View/Viewport/Content/Uses");
-        info.connections = FindText(panel, "Canvas/Panel/ConnectionsPanel/Scroll View/Viewport/Content/Connections");
-        if (info.specs != null)
-        {
-            // Long spec sheets shrink to fit the specs box instead of spilling into Functions.
-            info.specs.enableAutoSizing = true;
-            info.specs.fontSizeMax = 36;
-            info.specs.fontSizeMin = 24;
-            info.specs.alignment = TextAlignmentOptions.TopLeft;
-            // Fill the whole SPECS box (the sample's text rect is only 200 x 50).
-            var specsRect = (RectTransform)info.specs.transform;
-            specsRect.anchoredPosition = new Vector2(0, -35);
-            specsRect.sizeDelta = new Vector2(820, 310);
-            info.specs.overflowMode = TextOverflowModes.Truncate;
-        }
-        info.image = panel.transform.Find("Canvas/Panel/Panel/RawImage")?.GetComponent<RawImage>();
-        info.backButton = panel.transform.Find("Canvas/Button")?.GetComponent<Button>();
+        BuildInfoContents(info, width / 460);
         return info;
     }
 
@@ -762,6 +742,7 @@ public static partial class PCBenchSetup
         guide.settings = menu.settings;
         BuildTapping(root, stages);
         BuildTouch(root, stages, menu);
+        ApplyUIStyle(root);
     }
 
     // Point-and-tap building (TapPlacer) and a floor marker in front of each table that the ray can
@@ -931,23 +912,4 @@ public static partial class PCBenchSetup
         rect.offsetMax = new Vector2(-margin, -margin);
     }
 
-    // Scales and moves a world-space UI prefab so its visible panel is `width` wide, centred on `center`.
-    static void FitCanvas(GameObject panel, Vector3 center, float width, float yaw = 0f)
-    {
-        var visible = panel.transform.Find("Canvas/Panel") as RectTransform;
-        if (visible == null) return;
-        panel.transform.localRotation = Quaternion.Euler(0, yaw, 0);
-        float current = visible.rect.width * visible.lossyScale.x;
-        float target = width * panel.transform.parent.lossyScale.x;
-        if (current > 0.0001f) panel.transform.localScale *= target / current;
-        panel.transform.position += center - visible.TransformPoint(visible.rect.center);
-    }
-
-    static TMP_Text FindText(GameObject panel, string path)
-    {
-        var t = panel.transform.Find(path);
-        var text = t != null ? t.GetComponent<TMP_Text>() : null;
-        if (text == null) Debug.LogWarning($"Info panel text not found: {path}");
-        return text;
-    }
 }

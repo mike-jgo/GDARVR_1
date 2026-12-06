@@ -43,13 +43,13 @@ public class InventoryPanel : MonoBehaviour
             var part = parts[i];
             string text;
             if (part == null) continue;
-            if (part.isTool) text = $"<color=#9FE8E8>Tool:</color>  {part.partName}";
+            if (part.isTool) text = $"<color=#9CA7A7>Tool:</color>  {part.partName}";
             else
             {
                 total++;
                 bool finished = PCBuildController.IsDone(part);
                 if (finished) done++;
-                text = finished ? $"<color=#4CFF73>[x]</color>  {part.partName}"
+                text = finished ? $"<color=#68CA80>[x]</color>  {part.partName}"
                     : part.IsInstalled ? $"[~]  {part.partName}  <size=80%>screws {part.DrivenScrews}/{part.screws.Length}</size>"
                     : $"[  ]  {part.partName}";
             }
@@ -63,14 +63,14 @@ public class InventoryPanel : MonoBehaviour
             total++;
             bool finished = controller.StepDone(i);
             if (finished) done++;
-            string text = finished ? $"<color=#4CFF73>[x]</color>  {steps[i]}" : $"[  ]  {steps[i]}";
+            string text = finished ? $"<color=#68CA80>[x]</color>  {steps[i]}" : $"[  ]  {steps[i]}";
             int row = parts.Length + i;
             if (text == shown[row]) continue;
             shown[row] = text;
             rowLabels[row].text = text;
         }
         if (footer != null)
-            footer.text = done == total ? (steps.Length > 0 ? "<color=#4CFF73>All done!</color>" : "<color=#4CFF73>All parts installed!</color>")
+            footer.text = done == total ? (steps.Length > 0 ? "<color=#68CA80>All done!</color>" : "<color=#68CA80>All parts installed!</color>")
                 : $"{done} / {total} " + (steps.Length > 0 ? "done" : "installed");
     }
 

@@ -20,7 +20,6 @@ public static partial class PCBenchSetup
     const string MaterialFolder = "Assets/Materials/PCBuilder";
     const string PrefabFolder = "Assets/Prefabs/PCBuilder";
     const string PrefabPath = PrefabFolder + "/PCBuildBench.prefab";
-    const string ComponentPanelPath = "Assets/Prefabs/UI/SceneUI/ComponentUI_Sample.prefab";
 
     // The office is modelled about 6x real size, so the player rig and the bench are scaled to match.
     const float WorldScale = 6f;

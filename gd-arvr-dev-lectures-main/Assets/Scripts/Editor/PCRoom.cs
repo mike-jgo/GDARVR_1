@@ -130,7 +130,8 @@ public static partial class PCBenchSetup
             AddBoxCollider(stool.gameObject);
             MakeMovable(stool.gameObject, roomMin, roomMax);
         }
-        BuildOutside(root, southBounds, eastBounds);
+        BuildOutside(root);
+        BuildWorkshopLighting(room.transform, root);
         AddRoomFlavor(room.transform, root);
         Debug.Log("PC_ROOM_OK: walls, windows, door, server cabinet, chair and street built under ROOM/" + RoomAdditionsName);
     }
@@ -342,18 +343,19 @@ public static partial class PCBenchSetup
     }
 
     // Ground, a pavement round the building, two roads and rows of low buildings east and south.
-    static void BuildOutside(Transform root, Bounds south, Bounds east)
+    static void BuildOutside(Transform root)
     {
         var outside = new GameObject("Outside").transform;
+        Undo.RegisterCreatedObjectUndo(outside.gameObject, "Build exterior");
         outside.SetParent(root, false);
-        Slab(outside, "Ground", new Vector3(0, -0.1f, 0), new Vector3(800, 0.1f, 800), Mat("Outdoor Ground", new Color(0.3f, 0.37f, 0.25f)));
-        Slab(outside, "Pavement", new Vector3(0, -0.04f, 0), new Vector3(80, 0.1f, 80), Mat("Outdoor Pavement", new Color(0.55f, 0.55f, 0.53f)));
-        var road = Mat("Outdoor Road", new Color(0.12f, 0.12f, 0.13f));
+        Slab(outside, "Ground", new Vector3(0, -0.1f, 0), new Vector3(800, 0.1f, 800), Mat("Outdoor Ground", new Color(0.34f, 0.4f, 0.29f)));
+        Slab(outside, "Pavement", new Vector3(0, -0.04f, 0), new Vector3(80, 0.1f, 80), Mat("Outdoor Pavement", new Color(0.66f, 0.66f, 0.61f)));
+        var road = Mat("Outdoor Road", new Color(0.2f, 0.23f, 0.25f));
         Slab(outside, "Road East", new Vector3(58, -0.07f, 0), new Vector3(30, 0.1f, 800), road);
         Slab(outside, "Road South", new Vector3(0, -0.07f, -58), new Vector3(800, 0.1f, 30), road);
 
         var facade = FacadeTexture();
-        var tints = new[] { new Color(0.86f, 0.84f, 0.8f), new Color(0.78f, 0.72f, 0.62f), new Color(0.62f, 0.68f, 0.74f) };
+        var tints = new[] { new Color(0.87f, 0.83f, 0.73f), new Color(0.71f, 0.76f, 0.72f), new Color(0.64f, 0.73f, 0.79f) };
         var materials = new Material[tints.Length];
         for (int i = 0; i < tints.Length; i++)
         {
@@ -366,16 +368,26 @@ public static partial class PCBenchSetup
         // East row: along z, beyond the east road. South row: along x, beyond the south road.
         for (float along = -260; along < 260;)
         {
-            float width = Range(random, 30, 55), depth = Range(random, 35, 60), height = Range(random, 24, 110);
+            float width = Range(random, 30, 55), depth = Range(random, 35, 60), height = Range(random, 24, 42);
             Building(outside, $"Building {++index}", new Vector3(80 + depth / 2, 0, along + width / 2), new Vector3(depth, height, width), materials[random.Next(materials.Length)]);
             along += width + Range(random, 4, 12);
         }
         for (float along = -260; along < 260;)
         {
-            float width = Range(random, 30, 55), depth = Range(random, 35, 60), height = Range(random, 24, 110);
+            float width = Range(random, 30, 55), depth = Range(random, 35, 60), height = Range(random, 24, 42);
             Building(outside, $"Building {++index}", new Vector3(along + width / 2, 0, -80 - depth / 2), new Vector3(width, height, depth), materials[random.Next(materials.Length)]);
             along += width + Range(random, 4, 12);
         }
+        // A more distant, hazier skyline beyond the low street frontage.
+        for (float along = -260; along < 260; along += 68)
+        {
+            float height = Range(random, 48, 96);
+            Building(outside, $"Skyline East {along}", new Vector3(220, 0, along), new Vector3(42, height, 48), materials[2]);
+            Building(outside, $"Skyline South {along}", new Vector3(along, 0, -220), new Vector3(48, height * 0.8f, 42), materials[1]);
+        }
+        BuildStreetDetails(outside);
+        foreach (var renderer in outside.GetComponentsInChildren<Renderer>())
+            foreach (var material in renderer.sharedMaterials) AssetDatabase.SaveAssetIfDirty(material);
     }
 
     static float Range(System.Random random, float min, float max) => min + (float)random.NextDouble() * (max - min);
@@ -429,33 +441,39 @@ public static partial class PCBenchSetup
         mesh.RecalculateBounds();
         go.GetComponent<MeshFilter>().sharedMesh = mesh;
         go.GetComponent<MeshRenderer>().sharedMaterial = material;
+        Slab(go.transform, "Roof coping", foot + Vector3.up * (h + 0.3f), new Vector3(size.x + 0.8f, 0.6f, size.z + 0.8f),
+            Mat("Building Coping", new Color(0.32f, 0.37f, 0.38f)));
     }
 
     // One window bay per tile: white wall (the material tints it) round a dark window.
     static Texture2D FacadeTexture()
     {
-        string path = $"{MaterialFolder}/Facade.png";
+        string path = $"{MaterialFolder}/Daylight Facade.png";
         var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         if (existing != null) return existing;
         EnsureFolder(MaterialFolder);
         const int size = 128;
         var tex = new Texture2D(size, size, TextureFormat.RGB24, false);
         var wall = Color.white;
-        var window = new Color(0.2f, 0.25f, 0.32f);
-        var frame = new Color(0.55f, 0.56f, 0.58f);
+        var frame = new Color(0.48f, 0.53f, 0.53f);
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
                 bool inFrame = x >= 18 && x < 110 && y >= 34 && y < 112;
                 bool inGlass = x >= 22 && x < 106 && y >= 38 && y < 108;
                 bool mullion = x >= 62 && x < 66;
-                tex.SetPixel(x, y, inGlass && !mullion ? window : inFrame ? frame : wall);
+                var glass = Color.Lerp(new Color(0.21f, 0.32f, 0.39f), new Color(0.5f, 0.64f, 0.7f), y / 128f);
+                var color = inGlass && !mullion ? glass : inFrame ? frame : wall;
+                if (y < 4) color = new Color(0.78f, 0.8f, 0.78f); // Floor band.
+                if (x >= 16 && x < 112 && y >= 30 && y < 34) color = new Color(0.92f, 0.93f, 0.9f); // Sill.
+                tex.SetPixel(x, y, color);
             }
         File.WriteAllBytes(path, tex.EncodeToPNG());
         Object.DestroyImmediate(tex);
         AssetDatabase.ImportAsset(path);
         var importer = (TextureImporter)AssetImporter.GetAtPath(path);
         importer.wrapMode = TextureWrapMode.Repeat;
+        importer.anisoLevel = 4;
         importer.SaveAndReimport();
         return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
     }

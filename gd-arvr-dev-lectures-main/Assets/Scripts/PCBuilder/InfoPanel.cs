@@ -2,8 +2,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Spatial information panel (the team's ComponentUI_Sample). It pops up when a part is grabbed,
-// selected with the ray, or picked in the inventory, and its X button hides it again.
+// Spatial information panel. It pops up when a part is grabbed,
+// selected with the ray, or picked in the inventory, and its Close button hides it again.
 public class InfoPanel : MonoBehaviour
 {
     public GameObject content;
@@ -54,7 +54,7 @@ public class InfoPanel : MonoBehaviour
     public void Refresh()
     {
         if (Shown == null || title == null) return;
-        string text = Shown.partName.ToUpperInvariant() + (Shown.IsInstalled ? "  (INSTALLED)" : "");
+        string text = Shown.partName + (Shown.IsInstalled ? "  (installed)" : "");
         if (text == lastTitle) return;
         lastTitle = text;
         title.text = text;
