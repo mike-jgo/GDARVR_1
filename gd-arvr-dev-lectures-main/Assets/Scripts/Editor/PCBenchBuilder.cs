@@ -159,6 +159,8 @@ public static partial class PCBenchSetup
         assembly.outline = boardOutline;
         assembly.ports = ioPorts;
         controller.assembly = assembly;
+
+        BuildLeisureShelf(root, controller, assembly, cpuSocket, dimmSockets, gpuSocket, cpuPort, new[] { dimm1, dimm2 }, pcie);
     }
 
     // ---------- parts ----------
@@ -713,6 +715,7 @@ public static partial class PCBenchSetup
         var items = new List<PCPart>();
         foreach (var stage in stages) items.AddRange(stage.parts);
         foreach (var stage in stages) if (stage.tools != null) items.AddRange(stage.tools);
+        foreach (var stage in stages) if (stage.alternatives != null) items.AddRange(stage.alternatives);
         var guide = stages[0].phone.GetComponent<GuidePanel>();
         guide.items = items.ToArray();
 

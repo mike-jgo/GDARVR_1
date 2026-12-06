@@ -16,6 +16,10 @@ using UnityEngine;
 public class PCPart : MonoBehaviour
 {
     public static readonly List<PCPart> All = new List<PCPart>();
+    // Every part that has woken, also while switched off (the Stage 1 parts riding on the carried
+    // board are disabled but still fill their slots).
+    static readonly List<PCPart> Registered = new List<PCPart>();
+    static readonly Dictionary<Transform, PCPart> Hosts = new Dictionary<Transform, PCPart>();
 
     [Header("Info panel")]
     public string partName = "Part";
@@ -49,6 +53,14 @@ public class PCPart : MonoBehaviour
     public bool isTool;
     [Tooltip("Cannot be picked up (the motherboard, until the Stage 1 parts are on it).")]
     public bool locked;
+
+    [Header("Leisure shelf")]
+    [Tooltip("A shelf part: it shares a build part's slots and counts as that part once installed.")]
+    public bool isAlternative;
+    [Tooltip("Why this part never fits the board (another CPU socket, DDR5 in DDR4 slots). Empty if it fits.")]
+    [TextArea] public string incompatible;
+    [Tooltip("Sockets on this part (the graphics card's ports) take plugs only while it is installed.")]
+    public bool portsNeedInstall;
 
     [Header("Physics")]
     [Tooltip("Extra gravity so falls look right in a scaled-up room (the bench's scale - 1 when zero).")]
@@ -141,11 +153,14 @@ public class PCPart : MonoBehaviour
     private Action flyDone;
     private bool? grabOff;
     private bool hidden;
+    private bool awake;
 
     private void Awake()
     {
         startPosition = transform.position;
         startRotation = transform.rotation;
+        if (!Registered.Contains(this)) Registered.Add(this);
+        awake = true;
         body = GetComponent<Rigidbody>();
         if (extraGravity <= 0f && transform.parent != null) extraGravity = Mathf.Max(0f, transform.parent.lossyScale.x - 1f);
     }
@@ -221,34 +236,72 @@ public class PCPart : MonoBehaviour
 
     public static bool IsOccupied(Transform socket)
     {
-        foreach (var part in All)
-            if (part.InstalledSocket == socket) return true;
+        foreach (var part in Registered)
+            if (part != null && part.InstalledSocket == socket) return true;
         return false;
     }
 
-    // The first part this one needs that is not installed yet.
+    // A socket this part can go into now: free, and if it is on another part that must be installed
+    // first (the graphics card's ports), that part is in.
+    public bool CanUse(Transform socket)
+    {
+        if (socket == null || IsOccupied(socket)) return false;
+        if (!Hosts.TryGetValue(socket, out var host))
+        {
+            host = socket.parent != null ? socket.parent.GetComponentInParent<PCPart>(true) : null;
+            Hosts[socket] = host;
+        }
+        return host == null || host == this || !host.portsNeedInstall || host.IsInstalled;
+    }
+
+    // In place: installed, or its slot taken by a shelf part standing in for it (Leisure). Shelf
+    // parts in a group of shared slots (the RAM) stand in for the group's missing parts in turn.
+    public bool IsFilled
+    {
+        get
+        {
+            if (IsInstalled) return true;
+            if (isAlternative || sockets == null || sockets.Length == 0) return false;
+            // This part's place among the group's missing build parts, against the stand-ins in its slots.
+            int rank = 0, standIns = 0;
+            foreach (var part in Registered)
+            {
+                if (part == null || part == this || part.sockets == null || Array.IndexOf(part.sockets, sockets[0]) < 0) continue;
+                if (part.isAlternative) { if (part.IsInstalled && Array.IndexOf(sockets, part.InstalledSocket) >= 0) standIns++; }
+                else if (!part.IsInstalled && Registered.IndexOf(part) < Registered.IndexOf(this)) rank++;
+            }
+            return rank < standIns;
+        }
+    }
+
+    // The first part this one needs that is not in place yet.
     public PCPart MissingRequirement
     {
         get
         {
             if (needs != null)
                 foreach (var part in needs)
-                    if (part != null && !part.IsInstalled) return part;
+                    if (part != null && !part.IsFilled) return part;
             if (requires != null && GameSession.OrderRules)
                 foreach (var part in requires)
-                    if (part != null && !part.IsInstalled) return part;
+                    if (part != null && !part.IsFilled) return part;
             return null;
         }
     }
 
-    // Installed with something installed on top of it (the CPU under the paste or cooler).
+    // Installed with something installed on top of it (the CPU under the paste or cooler), also
+    // when this is a shelf part standing in for the part the top one needs.
     public bool IsCovered
     {
         get
         {
             if (!IsInstalled) return false;
-            foreach (var part in All)
-                if (part.IsInstalled && part.needs != null && Array.IndexOf(part.needs, this) >= 0) return true;
+            foreach (var part in Registered)
+            {
+                if (part == null || !part.IsInstalled || part.needs == null) continue;
+                foreach (var need in part.needs)
+                    if (need == this || (need != null && need.sockets != null && Array.IndexOf(need.sockets, InstalledSocket) >= 0)) return true;
+            }
             return false;
         }
     }
@@ -303,10 +356,10 @@ public class PCPart : MonoBehaviour
         float best = float.MaxValue;
         foreach (var socket in sockets)
         {
-            if (socket != InstalledSocket && IsOccupied(socket)) continue;
+            if (socket != InstalledSocket && !CanUse(socket)) continue;
             float d = Vector3.Distance(transform.position, socket.position);
             if (d < snapDistance * 1.2f * socket.lossyScale.x) nearOwnSlot = true;
-            if (missing == null && d < best && Fits(transform.position, transform.rotation, socket.position, socket.rotation,
+            if (missing == null && string.IsNullOrEmpty(incompatible) && d < best && Fits(transform.position, transform.rotation, socket.position, socket.rotation,
                     snapDistance * socket.lossyScale.x, snapAngle))
             {
                 best = d;
@@ -340,6 +393,7 @@ public class PCPart : MonoBehaviour
             if (badGrip != null)
                 foreach (var point in grabbable.GrabPoints)
                     if (badGrip(point.position)) { problem = badGripMessage; break; }
+            if (problem == null && !string.IsNullOrEmpty(incompatible) && nearOwnSlot) problem = incompatible;
             if (problem == null && missing != null && nearOwnSlot) problem = $"The {missing.partName} has to go in first.";
             if (problem == null) problem = toolProblem;
         }
@@ -394,7 +448,7 @@ public class PCPart : MonoBehaviour
     {
         if (socket == null)
             foreach (var s in sockets)
-                if (!IsOccupied(s)) { socket = s; break; }
+                if (CanUse(s)) { socket = s; break; }
         if (socket == null) return;
         IsFlying = false;
         flyDone = null;
@@ -410,6 +464,8 @@ public class PCPart : MonoBehaviour
     // Puts the part back where it started, uninstalled.
     public void ResetToStart()
     {
+        // A part that has never been switched on (a hidden shelf part) is still where it started.
+        if (!awake) return;
         bool was = IsInstalled;
         IsFlying = false;
         flyDone = null;
@@ -674,7 +730,7 @@ public class PCPart : MonoBehaviour
                 if (socketIndicators[j] == r)
                 {
                     aligned |= sockets[j] == AlignedSocket || (sockets[j] == PreviewSocket && PreviewSocket != null);
-                    free |= !IsOccupied(sockets[j]);
+                    free |= CanUse(sockets[j]);
                 }
             bool lit = on && (aligned || (GameSession.ShowHints && free));
             Color c = !lit ? SlotColors[r] : aligned ? Green : Teal;
@@ -698,6 +754,7 @@ public class PCPart : MonoBehaviour
 
     private void OnDestroy()
     {
+        Registered.Remove(this);
         if (materials != null)
             foreach (var m in materials) Destroy(m);
     }

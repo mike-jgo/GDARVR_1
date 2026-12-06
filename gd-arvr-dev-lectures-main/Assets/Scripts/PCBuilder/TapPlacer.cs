@@ -81,7 +81,12 @@ public class TapPlacer : MonoBehaviour
 
     private void Place(PCPart part, Transform socket)
     {
-        if (PCPart.IsOccupied(socket)) return;
+        if (!part.CanUse(socket)) return;
+        if (!string.IsNullOrEmpty(part.incompatible))
+        {
+            Warn(part, socket, part.incompatible);
+            return;
+        }
         var missing = part.MissingRequirement;
         if (missing != null)
         {
@@ -163,7 +168,7 @@ public class TapPlacer : MonoBehaviour
             {
                 if (socket == null) continue;
                 var target = SlotTarget(part, socket);
-                bool on = !PCPart.IsOccupied(socket);
+                bool on = part.CanUse(socket);
                 if (on) target.transform.SetPositionAndRotation(socket.position, socket.rotation);
                 if (target.gameObject.activeSelf != on) target.gameObject.SetActive(on);
                 if (on && target.IsHovered) hovered = socket;

@@ -1,3 +1,4 @@
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -15,6 +16,8 @@ public class OsInstaller : MonoBehaviour
     public PCPart usb;
     public string osName = "Lumen OS";
     public float installSeconds = 10f;
+    [Tooltip("Stage 1: the BIOS lists the parts installed on its board (the shelf ones too, in Leisure).")]
+    public PCBuildController hardware;
 
     [Header("Screens")]
     public GameObject postPage;
@@ -25,6 +28,9 @@ public class OsInstaller : MonoBehaviour
     public GameObject installPage;
     public GameObject desktopPage;
     public TMP_Text noOsText;
+    [Tooltip("The BIOS pages' part lists; the page's own text follows the list.")]
+    public TMP_Text[] biosTexts;
+    public string[] biosTails;
     public TMP_Text logoText;
     public TMP_Text diskWarning;
     public TMP_Text installStatus;
@@ -194,6 +200,7 @@ public class OsInstaller : MonoBehaviour
             PaintRows();
         }
         if (next == Page.Installing && progressFill != null) progressFill.anchorMax = new Vector2(0f, 1f);
+        if (next == Page.Post || next == Page.NoOs) ShowBios();
         if (next == Page.NoOs) ShowNoOsText();
         if (logoText != null && next == Page.Logo) logoText.text = Installed ? $"<b>{osName}</b>\n<size=60%>Starting...</size>" : $"<b>{osName} Setup</b>\n<size=60%>Loading...</size>";
         if (logoText != null && next == Page.Restarting) logoText.text = $"<b>{osName}</b>\n<size=60%>Restarting...</size>";
@@ -207,6 +214,38 @@ public class OsInstaller : MonoBehaviour
         Set(desktopPage, next == Page.Desktop);
         if (next == Page.Desktop) Play(doneClip);
         if (refresh && stage != null) stage.RefreshProgress();
+    }
+
+    // The BIOS header: the CPU, the memory (all sticks, run at the slowest one's speed), the SSD and
+    // the graphics card that are in.
+    private void ShowBios()
+    {
+        if (biosTexts == null || hardware == null) return;
+        string cpu = null, ssd = null, gpu = null, ramType = null;
+        int ramGb = 0, ramSpeed = int.MaxValue;
+        var parts = new System.Collections.Generic.List<PCPart>(hardware.parts);
+        if (hardware.alternatives != null) parts.AddRange(hardware.alternatives);
+        foreach (var part in parts)
+        {
+            if (part == null || !part.IsInstalled) continue;
+            switch (part.partName)
+            {
+                case "CPU": cpu = part.fullName; break;
+                case "SSD": ssd = part.fullName.Replace(" M.2", ""); break;
+                case "GPU": gpu = part.fullName; break;
+                default:
+                    var m = System.Text.RegularExpressions.Regex.Match(part.fullName, @"(\d+)GB (DDR\d)-(\d+)");
+                    if (!m.Success) break;
+                    ramGb += int.Parse(m.Groups[1].Value);
+                    ramType = m.Groups[2].Value;
+                    ramSpeed = Mathf.Min(ramSpeed, int.Parse(m.Groups[3].Value));
+                    break;
+            }
+        }
+        string list = "<b>PC BUILDER BIOS</b>\n\n" + string.Join("\n", new[] { cpu, ramGb > 0 ? $"{ramGb} GB {ramType}-{ramSpeed}" : null, ssd, gpu }
+            .Where(line => line != null)) + "\n\n";
+        for (int i = 0; i < biosTexts.Length; i++)
+            if (biosTexts[i] != null) biosTexts[i].text = list + (biosTails != null && i < biosTails.Length ? biosTails[i] : "");
     }
 
     private void ShowNoOsText()

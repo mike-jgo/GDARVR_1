@@ -13,6 +13,8 @@ public class PCBuildController : MonoBehaviour
     public PCPart[] parts;
     [Tooltip("Tools used in this stage: they show their info but are not part of the progress.")]
     public PCPart[] tools;
+    [Tooltip("Leisure shelf parts that can stand in for this stage's parts.")]
+    public PCPart[] alternatives;
     public Screwdriver screwdriver;
     public InfoPanel infoPanel;
     public HintPanel hintPanel;
@@ -23,7 +25,7 @@ public class PCBuildController : MonoBehaviour
         "You did it! Every part is on the board. Now take the board to the case on the table behind you: tap the board, tap the Case table marker on the floor, then tap the glowing spot in the case.";
     [TextArea] public string screwMessage =
         "Screw the {0} down: tap the screwdriver on the shelf, then each glowing screw. Or touch its tip to them.";
-    [TextArea] public string leisureMessage = "Free build: put the parts in any order. Point at a part to read about it.";
+    [TextArea] public string leisureMessage = "Free build: put the parts in any order, or try others from the shelf on your right. Point at a part to read about it.";
     [TextArea] public string challengeMessage = "Challenge: {0} The clock stops when the stage is done.";
     [Tooltip("What this stage is, for the challenge message.")]
     public string stageName = "Stage 1, the motherboard.";
@@ -86,6 +88,7 @@ public class PCBuildController : MonoBehaviour
     {
         foreach (var part in parts) if (part != null) yield return part;
         if (tools != null) foreach (var tool in tools) if (tool != null) yield return tool;
+        if (alternatives != null) foreach (var part in alternatives) if (part != null) yield return part;
     }
 
     private void OnEnable()
@@ -180,7 +183,8 @@ public class PCBuildController : MonoBehaviour
         Play(selectClip, part.transform.position);
     }
 
-    public bool Owns(PCPart part) => part != null && (System.Array.IndexOf(parts, part) >= 0 || (tools != null && System.Array.IndexOf(tools, part) >= 0));
+    public bool Owns(PCPart part) => part != null && (System.Array.IndexOf(parts, part) >= 0 || (tools != null && System.Array.IndexOf(tools, part) >= 0)
+        || (alternatives != null && System.Array.IndexOf(alternatives, part) >= 0));
 
     // A red hint with the mistake sound (a tapped slot whose part needs another one first).
     public void Warn(Transform at, string text)
@@ -206,8 +210,8 @@ public class PCBuildController : MonoBehaviour
         RefreshProgress();
     }
 
-    // Installed, and screwed down if it has screws.
-    public static bool IsDone(PCPart part) => part.IsInstalled && (!part.HasScrews || part.IsSecured);
+    // Installed, and screwed down if it has screws; or a shelf part is in its place (Leisure).
+    public static bool IsDone(PCPart part) => part.IsInstalled ? !part.HasScrews || part.IsSecured : part.IsFilled;
 
     private void OnPickedUp(PCPart part)
     {

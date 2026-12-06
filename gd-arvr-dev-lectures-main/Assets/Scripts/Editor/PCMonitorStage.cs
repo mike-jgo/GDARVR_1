@@ -64,6 +64,10 @@ public static partial class PCBenchSetup
             "Plug the monitor's cable into the graphics card's HDMI port, on the back of the case.",
             new Vector3(0.34f, 0, -0.2f), Quaternion.Euler(0, -90, 0));
         hdmi.needs = new[] { board };
+        // A shelf card (Leisure) has its ports in the same places, so the plugs fit it too.
+        var cards = stage1.alternatives != null ? System.Array.FindAll(stage1.alternatives, p => p.partName == "GPU") : new PCPart[0];
+        foreach (var card in cards)
+            AddSocket(hdmi, PlugSocket(card.transform, "HDMI Socket", hdmiSocket.localPosition, hdmiSocket.localRotation));
         // Down behind the monitor, under the screen beside its base, along the case's right side to
         // the front corner: the plug reaches the back panel from there without crossing the case.
         CableLine(root, "Cable Line", FixedEnd(fixedPlug.transform, "Cable End", new Vector3(0, 0, HdmiPlug.back), Vector3.forward),
@@ -118,6 +122,12 @@ public static partial class PCBenchSetup
             "Plug the other 8-pin cable into the socket on the graphics card's top edge.",
             new Vector3(0.03f, Tray, 0.075f), tipLeft, Flipped(gpuPowerSocket));
         gpuPower.needs = new[] { board };
+        foreach (var card in cards)
+        {
+            var socket = PlugSocket(card.transform, "GPU Power Socket", gpuPowerSocket.localPosition, gpuPowerSocket.localRotation);
+            AddSocket(gpuPower, socket);
+            AddSocket(gpuPower, Flipped(socket));
+        }
         // Lane between the other two, ending under the card's front end.
         CableLine(root, "GPU Power Cable Line", FixedEnd(psu.transform, "GPU Power Cable End", new Vector3(0.022f, 0.016f, 0.073f), Vector3.forward),
             gpuPower, 0.008f, cableMat, 0.015f, new Vector3(0.16f, Tray, 0.045f), new Vector3(0.05f, Tray, 0.045f));
@@ -236,6 +246,13 @@ public static partial class PCBenchSetup
         socket.localPosition = position;
         socket.localRotation = rotation;
         return socket;
+    }
+
+    // Another socket for a plug, lit by the same ghost as its first one.
+    static void AddSocket(PCPart part, Transform socket)
+    {
+        part.sockets = new List<Transform>(part.sockets) { socket }.ToArray();
+        part.socketIndicators = new List<Renderer>(part.socketIndicators) { part.socketIndicators[0] }.ToArray();
     }
 
     // The same socket turned half a turn about the cable, so a plug fits either way up.

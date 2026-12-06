@@ -10,8 +10,10 @@ using UnityEngine;
 public class BoardAssembly : MonoBehaviour
 {
     public PCPart board;
-    [Tooltip("The Stage 1 parts that ride on the board.")]
+    [Tooltip("The Stage 1 parts that ride on the board, once installed.")]
     public PCPart[] parts;
+    [Tooltip("Leisure shelf parts that ride on the board if they are installed instead.")]
+    public PCPart[] alternatives;
     [Tooltip("Sockets and slot pieces that move with the board.")]
     public Transform[] carried;
     [Tooltip("Later parts that sit on the board once installed (the CPU cooler).")]
@@ -32,6 +34,8 @@ public class BoardAssembly : MonoBehaviour
     private readonly List<Saved> saved = new List<Saved>();
     private readonly List<Behaviour> switchedOff = new List<Behaviour>();
     private readonly List<Collider> collidersOff = new List<Collider>();
+    // The parts riding on the board: the installed ones (a part left on the mat stays there).
+    private readonly List<PCPart> riding = new List<PCPart>();
     private BoxCollider box;
     private Vector3 boxCenter, boxSize;
 
@@ -49,7 +53,10 @@ public class BoardAssembly : MonoBehaviour
         saved.Clear();
         switchedOff.Clear();
         collidersOff.Clear();
-        foreach (var part in parts)
+        riding.Clear();
+        foreach (var part in parts) if (part != null && part.IsInstalled) riding.Add(part);
+        if (alternatives != null) foreach (var part in alternatives) if (part != null && part.IsInstalled) riding.Add(part);
+        foreach (var part in riding)
         {
             part.enabled = false;
             foreach (var behaviour in part.GetComponentsInChildren<MonoBehaviour>())
@@ -102,7 +109,7 @@ public class BoardAssembly : MonoBehaviour
         }
         foreach (var behaviour in switchedOff) behaviour.enabled = true;
         foreach (var c in collidersOff) c.enabled = true;
-        foreach (var part in parts)
+        foreach (var part in riding)
         {
             var body = part.GetComponent<Rigidbody>();
             if (body != null)
@@ -133,7 +140,7 @@ public class BoardAssembly : MonoBehaviour
         float unit = Mathf.Max(0.0001f, t.localScale.x);   // board units to metres
         float m = margin / unit, e = edgeBand / unit;
 
-        foreach (var part in parts)
+        foreach (var part in riding)
             if (Over(part.GetComponentsInChildren<Renderer>(), p, m)) return true;
         if (mountedParts != null)
             foreach (var part in mountedParts)

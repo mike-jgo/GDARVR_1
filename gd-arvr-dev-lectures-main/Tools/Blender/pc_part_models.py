@@ -479,12 +479,15 @@ def build_cpu_cooler():
     parent_all("CPU Cooler", [cooler, rotor], c)
 
 
-def build_gpu():
+def build_gpu(name="GPU", L=0.215, fans=((-0.047, 0), (0.055, 0)), shroud_rgb=(0.03,0.032,0.035), accent_rgb=(0.45,0.47,0.5)):
     """Dual-fan graphics card: length along x (bracket at -x), gold fingers at -z, fans face -y.
-    The fingers' centre sits on the card's centre line (x 0.0015), 10.8 cm from the bracket like a real card."""
-    clear_coll("GPU"); c = coll("GPU")
-    shroud_m = mat("GPU Shroud", (0.03,0.032,0.035), metal=0.4, rough=0.45)
-    accent = mat("GPU Accent", (0.45,0.47,0.5), metal=1.0, rough=0.3)
+    The fingers' centre sits on the card's centre line (x 0.0015), 10.8 cm from the bracket like a real card.
+    A longer card (build_gpu_large) grows away from the bracket; bracket, ports, fingers and power
+    socket stay where they are, so the same sockets fit both."""
+    clear_coll(name); c = coll(name)
+    prefix = "GPU" if name == "GPU" else name
+    shroud_m = mat(f"{prefix} Shroud", shroud_rgb, metal=0.4, rough=0.45)
+    accent = mat(f"{prefix} Accent", accent_rgb, metal=1.0, rough=0.3)
     pcb_m = mat("PCB", (0.01,0.02,0.015), rough=0.6)
     fin_m = mat("Heatsink", (0.55,0.56,0.58), metal=1.0, rough=0.35)
     blade_m = mat("Fan Blade", (0.035,0.035,0.04), rough=0.5)
@@ -493,16 +496,15 @@ def build_gpu():
     silver = mat("Silver", (0.6,0.62,0.65), metal=1.0, rough=0.35)
     back_m = mat("Backplate", (0.06,0.062,0.068), metal=0.8, rough=0.4)
     parts = []
-    L, H = 0.215, 0.1
-    x0 = 0.0025
-    fans = [(-0.047, 0), (0.055, 0)]
+    H = 0.1
+    x0 = -0.105 + L / 2
     sh = box("Shroud", (x0, -0.011, 0.002), (L, 0.022, H), shroud_m, c)
     cut(sh, cyls("cut", [((fx, -0.011, fz), 0.0445, 0.05, "y", 72) for fx, fz in fans], None, c))
     cut(sh, boxes("cut", [((x0, -0.0005, 0.002), (L - 0.008, 0.02, H - 0.008))], None, c))
     bevel(sh, 0.003, seg=3)
     parts.append(sh)
     parts.append(boxes("Accents", [((x0, -0.0225, 0.046), (L - 0.03, 0.0012, 0.0025)), ((x0, -0.0225, -0.042), (L - 0.03, 0.0012, 0.0025)),
-                                   ((0.004, -0.0225, 0.002), (0.004, 0.0012, 0.07))], accent, c))
+                                   ((x0 + 0.0015, -0.0225, 0.002), (0.004, 0.0012, 0.07))], accent, c))
     parts += [torus(f"Fan Ring {i}", (fx, -0.0222, fz), 0.0452, 0.0012, accent, c, axis="y", seg=72, rseg=8) for i, (fx, fz) in enumerate(fans)]
     rotors = []
     for i, (fx, fz) in enumerate(fans):
@@ -510,8 +512,8 @@ def build_gpu():
         b.location = (fx, -0.012, fz)
         rotors.append(pivot(f"Rotor {i}", [b, cyl(f"Hub {i}", (fx, -0.012, fz), 0.017, 0.012, blade_m, c, axis="y", seg=48),
                                            cyl(f"Hub Cap {i}", (fx, -0.0182, fz), 0.0135, 0.0004, accent, c, axis="y", seg=48)], (fx, -0.012, fz), c))
-    parts.append(boxes("Fins", [((-0.098 + i * 0.0024, -0.0005, 0.002), (0.0005, 0.012, 0.086)) for i in range(86)], fin_m, c))
-    parts.append(cyls("Heatpipes", [((x0, 0.0035, z), 0.003, 0.2, "x", 16) for z in (-0.02, 0.0, 0.02)], mat("Copper", (0.75,0.4,0.25), metal=1.0, rough=0.3), c))
+    parts.append(boxes("Fins", [((-0.098 + i * 0.0024, -0.0005, 0.002), (0.0005, 0.012, 0.086)) for i in range(int(round((L - 0.0086) / 0.0024)))], fin_m, c))
+    parts.append(cyls("Heatpipes", [((x0, 0.0035, z), 0.003, L - 0.015, "x", 16) for z in (-0.02, 0.0, 0.02)], mat("Copper", (0.75,0.4,0.25), metal=1.0, rough=0.3), c))
     parts.append(box("PCB", (0.0, 0.0068, -0.003), (0.205, 0.0016, 0.1), pcb_m, c))
     fx = -0.0485    # fingers' shift from the first export, towards the bracket
     tab = box("Finger Tab", (0.05 + fx, 0.0068, -0.0575), (0.082, 0.0016, 0.011), pcb_m, c)
@@ -524,7 +526,7 @@ def build_gpu():
         for y in (0.0059, 0.0077):
             fingers.append(((x, y, -0.0585), (0.0009, 0.0003, 0.0075)))
     parts.append(boxes("Fingers", fingers, gold, c))
-    bp = box("Backplate", (0.0, 0.0094, -0.002), (0.2, 0.0012, 0.094), back_m, c)
+    bp = box("Backplate", (x0 - 0.0025, 0.0094, -0.002), (L - 0.015, 0.0012, 0.094), back_m, c)
     cut(bp, boxes("cut", [((0.02 + i * 0.011, 0.0094, 0.03), (0.005, 0.01, 0.025)) for i in range(6)], None, c))
     parts.append(bp)
     parts.append(box("Power Socket", (0.085, 0.002, 0.052), (0.02, 0.009, 0.006), black, c))
@@ -534,9 +536,14 @@ def build_gpu():
     parts.append(br)
     parts.append(box("Bracket Tab", (-0.1015, 0.0, 0.0645), (0.011, 0.02, 0.0012), silver, c))
     parts.append(boxes("Ports", [((-0.1075, 0.0, 0.012 + i * 0.016), (0.003, 0.012, 0.011)) for i in range(3)] + [((-0.1075, 0.0, 0.058), (0.003, 0.014, 0.006))], black, c))
-    gpu = join("GPU Mesh", parts, c); smooth(gpu)
+    gpu = join(f"{name} Mesh", parts, c); smooth(gpu)
     for r in rotors: smooth(r)
-    parent_all("GPU", [gpu] + rotors, c)
+    parent_all(name, [gpu] + rotors, c)
+
+
+def build_gpu_large():
+    """The Leisure shelf's bigger card: 28.5 cm, three fans, a light shroud."""
+    build_gpu("GPU Large", 0.285, ((-0.055, 0), (0.0375, 0), (0.13, 0)), (0.72,0.73,0.75), (0.1,0.1,0.11))
 
 
 def build_ssd():
@@ -853,8 +860,82 @@ def build_window():
     parent_all("Window", [window], c)
 
 
+def build_parts_rack():
+    """Leisure's parts rack: steel posts (front 1.02 m, back 1.1 m) with slots, levelling feet, three
+    wooden boards (tops at 0.09, 0.70 and 1.00 m), rails under each, X straps on the sides and a back
+    rail. 0.64 x 0.30 m, origin on the floor at the centre, front towards -y."""
+    clear_coll("Parts Rack"); c = coll("Parts Rack")
+    steel = mat("Rack Steel", (0.12,0.13,0.14), metal=0.7, rough=0.4)
+    wood = mat("Rack Wood", (0.55,0.42,0.3), rough=0.6)
+    rubber = mat("Rack Foot", (0.02,0.02,0.02), rough=0.9)
+    W, D, t, foot = 0.64, 0.30, 0.03, 0.012
+    tops = (0.09, 0.70, 1.00)
+    corners = [(sx * (W/2 - t/2), sy * (D/2 - t/2)) for sy in (-1, 1) for sx in (-1, 1)]
+    parts = []
+    posts = boxes("Posts", [((x, y, foot + (h - foot) / 2), (t, t, h - foot))
+                            for (x, y), h in zip(corners, (1.02, 1.02, 1.10, 1.10))], steel, c)
+    # A column of slots down the outer side of each post.
+    cut(posts, boxes("cut", [((sx * (W/2 - 0.001), y, z), (0.006, 0.012, 0.004))
+                             for sx in (-1, 1) for y in (-(D/2 - t/2), D/2 - t/2) for z in [0.15 + i * 0.03 for i in range(28)]], None, c))
+    bevel(posts, 0.002)
+    parts.append(posts)
+    parts.append(cyls("Feet", [((x, y, foot / 2), 0.013, foot, "z", 20) for x, y in corners], rubber, c))
+    for i, top in enumerate(tops):
+        board = box(f"Board {i}", (0, 0, top - 0.01), (W, D, 0.02), wood, c)
+        cut(board, boxes("cut", [((x, y, top - 0.01), (t + 0.002, t + 0.002, 0.04)) for x, y in corners], None, c))
+        bevel(board, 0.002)
+        parts.append(board)
+        z = top - 0.026
+        parts.append(boxes(f"Rails {i}", [((0, sy * (D/2 - 0.008), z), (W - 2 * t, 0.012, 0.012)) for sy in (-1, 1)]
+                                        + [((sx * (W/2 - t - 0.006), 0, z), (0.012, D - 2 * t, 0.012)) for sx in (-1, 1)], steel, c))
+    parts.append(box("Back Rail", (0, D/2 - t/2, 1.06), (W - 2 * t, 0.015, 0.03), steel, c))
+    span_y, span_z = D - 2 * t, tops[1] - 0.04 - (tops[0] + 0.01)
+    length, angle = math.hypot(span_y, span_z), math.degrees(math.atan2(span_z, span_y))
+    mid = (tops[0] + 0.01 + tops[1] - 0.04) / 2
+    parts.append(boxes("Straps", [((sx * (W/2 - t/2), 0, mid), (0.003, length, 0.012), (a, 0, 0)) for sx in (-1, 1) for a in (angle, -angle)], steel, c))
+    rack = join("Parts Rack Mesh", parts, c); smooth(rack, 40)
+    parent_all("Parts Rack", [rack], c)
+
+
+def build_ram_spreader(name, plate_rgb, toothed):
+    """Heat spreader for the team's DDR stick, in the stick's own space (Unity x up = Blender x, Unity
+    y = Blender z, Unity z = Blender y): two plates over the chip area, clear of the gold contacts
+    (x < -0.01), joined by a top spine; toothed or flat on top; a dark label plate on the chip side."""
+    clear_coll(name); c = coll(name)
+    plate_m = mat(f"{name} Plate", plate_rgb, metal=0.75, rough=0.35)
+    trim = mat("Spreader Trim", (0.03,0.03,0.035), metal=0.4, rough=0.5)
+    L, x0, x1 = 0.097, -0.009, 0.0245
+    parts = []
+    for side, (z0, z1) in (("Front", (0.0058, 0.0072)), ("Back", (-0.0058, -0.0044))):
+        plate = box(f"Plate {side}", ((x0 + x1) / 2, 0, (z0 + z1) / 2), (x1 - x0, L, z1 - z0), plate_m, c)
+        zf = z1 if z1 > 0 else z0
+        # Shallow grooves across the face.
+        cut(plate, boxes("cut", [((x0 + 0.006 + i * 0.0045, 0, zf), (0.0012, L - 0.012, 0.0008)) for i in range(6)], None, c))
+        bevel(plate, 0.0004, seg=1)
+        parts.append(plate)
+    top_h = 0.0045 if toothed else 0.003
+    spine = box("Spine", (0.0225 + top_h / 2, 0, 0.0007), (top_h, L, 0.013), plate_m, c)
+    if toothed:
+        cut(spine, boxes("cut", [((0.0225 + top_h, -L / 2 + 0.008 + i * 0.0116, 0.0007), (0.005, 0.0055, 0.02)) for i in range(8)], None, c))
+    bevel(spine, 0.0004, seg=1)
+    parts.append(spine)
+    parts.append(box("Label", (0.006, 0, 0.0074), (0.008, 0.045, 0.0004), trim, c))
+    if not toothed:
+        parts.append(box("Top Line", (0.0225 + top_h + 0.0002, 0, 0.0007), (0.0004, L - 0.01, 0.004), trim, c))
+    spreader = join(f"{name} Mesh", parts, c); smooth(spreader, 40)
+    parent_all(name, [spreader], c)
+
+
+def build_ram_spreader_ddr4():
+    build_ram_spreader("RAM Spreader DDR4", (0.6,0.08,0.08), True)
+
+
+def build_ram_spreader_ddr5():
+    build_ram_spreader("RAM Spreader DDR5", (0.82,0.83,0.85), False)
+
+
 if __name__ == "__main__":
-    for build in (build_case, build_psu, build_case_fan, build_thermal_paste, build_screwdriver, build_screw, build_cpu_cooler, build_gpu, build_ssd, build_phone, build_monitor, build_hdmi_plug,
+    for build in (build_case, build_psu, build_case_fan, build_thermal_paste, build_screwdriver, build_screw, build_cpu_cooler, build_gpu, build_gpu_large, build_ssd, build_phone, build_monitor, build_hdmi_plug,
                   build_atx_plug, build_eight_pin_plug, build_power_plug, build_eps_header, build_power_strip, build_usb_stick,
-                  build_office_chair, build_door, build_window):
+                  build_office_chair, build_door, build_window, build_parts_rack, build_ram_spreader_ddr4, build_ram_spreader_ddr5):
         build()

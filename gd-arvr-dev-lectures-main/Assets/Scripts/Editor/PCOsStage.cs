@@ -58,6 +58,7 @@ public static partial class PCBenchSetup
         os.power = power;
         os.usb = usb;
         os.osName = OsName;
+        os.hardware = stage3.previousStage != null ? stage3.previousStage.previousStage : null;
         power.bootScreen = BuildOsScreen(monitor, os);
         controller.inventory = CaseTableInventory(root, controller, new List<PCPart> { usb }, stage3.inventory);
     }
@@ -74,11 +75,14 @@ public static partial class PCBenchSetup
         const string biosHeader = "<b>PC BUILDER BIOS</b>\n\nArvex Kyron 5 5600X 6-Core\n32 GB DDR4-3200\nSolgen S980 1TB NVMe\nNovix VForce NX 4060\n\n";
 
         var post = OsPage(canvas.transform, "POST", bios);
-        Text(post, "Text", biosHeader + "Checking boot devices...", 40, TextAlignmentOptions.TopLeft, 50);
+        var postText = Text(post, "Text", biosHeader + "Checking boot devices...", 40, TextAlignmentOptions.TopLeft, 50);
         os.postPage = post.gameObject;
 
         var noOs = OsPage(canvas.transform, "No OS", bios);
-        Text(noOs, "Header", biosHeader, 40, TextAlignmentOptions.TopLeft, 50);
+        var noOsHeader = Text(noOs, "Header", biosHeader, 40, TextAlignmentOptions.TopLeft, 50);
+        // OsInstaller rewrites the part list from what is installed (Leisure's shelf parts).
+        os.biosTexts = new[] { postText, noOsHeader };
+        os.biosTails = new[] { "Checking boot devices...", "" };
         os.noOsText = OsText(noOs, "Message", "", 34, TextAlignmentOptions.TopLeft, new Vector2(-40, -175), new Vector2(892, 110));
         os.restartButton = UIButton(noOs, "Restart", new Vector2(220, 64), new Vector2(355, -230), "Restart", 32, TextAlignmentOptions.Center);
         os.noOsPage = noOs.gameObject;
