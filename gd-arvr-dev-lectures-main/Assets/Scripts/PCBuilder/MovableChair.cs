@@ -13,11 +13,14 @@ public class MovableChair : MonoBehaviour
     private Grabbable grabbable;
     private Quaternion startRotation;
     private Vector3 levelAxis;
-    private bool wasHeld;
+    private bool wasHeld, freeKnown;
+    private Vector3 freePosition;
+    private Rigidbody body;
 
     private void Awake()
     {
         grabbable = GetComponent<Grabbable>();
+        body = GetComponent<Rigidbody>();
         startRotation = transform.rotation;
         // The local axis that lies flattest; its turn about y is the chair's turn.
         levelAxis = Vector3.forward;
@@ -44,5 +47,15 @@ public class MovableChair : MonoBehaviour
         p.z = Mathf.Clamp(p.z, roomMin.y, roomMax.y);
         p.y = floorY;
         transform.SetPositionAndRotation(p, Quaternion.Euler(0f, yaw, 0f) * startRotation);
+        // Desks, cabinets and the other chairs stop it; loose parts on the floor do not.
+        int solids = PCPart.SolidMask & ~LayerMask.GetMask(PCBuildController.PartLayer);
+        if (body != null && freeKnown) HeldCollision.Sweep(body, freePosition, p, solids, true);
+        HeldCollision.PushOut(transform, GetComponentsInChildren<Collider>(), solids, true);
+        p = transform.position;
+        p.x = Mathf.Clamp(p.x, roomMin.x, roomMax.x);
+        p.z = Mathf.Clamp(p.z, roomMin.y, roomMax.y);
+        transform.position = p;
+        freePosition = p;
+        freeKnown = held;
     }
 }

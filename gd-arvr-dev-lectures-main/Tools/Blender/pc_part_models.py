@@ -1,6 +1,6 @@
 """Builds the VR PC Builder part models in Blender (5.x): case, PSU, case fan, thermal paste,
 screwdriver, screw, CPU cooler, GPU, SSD, phone, monitor, HDMI plug, power plugs, CPU power header, power strip
-and USB stick, plus the room's office chair, door and window.
+USB stick and cleaning cloth, plus the room's office chair, door and window.
 Real-world metres, each model in its own collection under an empty
 named after the part, centred on the origin.
 
@@ -446,8 +446,9 @@ def build_screw():
 
 
 def build_cpu_cooler():
-    """Low-profile stock CPU cooler, 100 x 100 x 52 mm: copper contact on the bottom (z 0), radial
-    aluminium fins, 92 mm fan in a shroud on top, four spring-loaded screws at the corners."""
+    """Low-profile stock CPU cooler, 76 x 76 x 52 mm (clears the DIMM slots and the CPU power header
+    beside the socket): copper contact on the bottom (z 0), radial aluminium fins, 70 mm fan in a
+    shroud on top, four spring-loaded screws at the corners."""
     clear_coll("CPU Cooler"); c = coll("CPU Cooler")
     alu = mat("Heatsink", (0.55,0.56,0.58), metal=1.0, rough=0.35)
     copper = mat("Copper", (0.75,0.4,0.25), metal=1.0, rough=0.3)
@@ -458,23 +459,23 @@ def build_cpu_cooler():
     black = mat("Black", (0.005,0.005,0.005), rough=0.8)
     parts = []
     parts.append(cyl("Contact", (0, 0, 0.001), 0.016, 0.002, copper, c, seg=48))
-    parts.append(cyl("Core", (0, 0, 0.021), 0.019, 0.038, alu, c, seg=48))
+    parts.append(cyl("Core", (0, 0, 0.021), 0.016, 0.038, alu, c, seg=48))
     fins = []
-    for i in range(56):
-        a = math.radians(360.0 * i / 56)
-        fins.append(((0.033 * math.cos(a), 0.033 * math.sin(a), 0.021), (0.04, 0.0009, 0.034), (0, 0, math.degrees(a))))
+    for i in range(48):
+        a = math.radians(360.0 * i / 48)
+        fins.append(((0.0245 * math.cos(a), 0.0245 * math.sin(a), 0.021), (0.028, 0.0009, 0.034), (0, 0, math.degrees(a))))
     parts.append(boxes("Fins", fins, alu, c))
-    sh = box("Shroud", (0, 0, 0.046), (0.1, 0.1, 0.012), shroud_m, c)
-    cut(sh, cyls("cut", [((0, 0, 0.046), 0.0455, 0.03, "z", 72)], None, c))
+    sh = box("Shroud", (0, 0, 0.046), (0.076, 0.076, 0.012), shroud_m, c)
+    cut(sh, cyls("cut", [((0, 0, 0.046), 0.0345, 0.03, "z", 72)], None, c))
     bevel(sh, 0.003, seg=3)
     parts.append(sh)
-    parts.append(boxes("Corner Posts", [((sx * 0.039, sy * 0.039, 0.021), (0.012, 0.012, 0.038)) for sx in (-1, 1) for sy in (-1, 1)], shroud_m, c))
-    parts.append(torus("Fan Ring", (0, 0, 0.0515), 0.0458, 0.0012, accent, c, seg=72, rseg=8))
-    rotor = pivot("Rotor", [blades("Fan", 7, 0.018, 0.044, 0.026, 28, 0.046, blade_m, c, sweep=30),
-                            cyl("Hub", (0, 0, 0.046), 0.018, 0.011, blade_m, c, seg=48),
-                            cyl("Hub Cap", (0, 0, 0.0516), 0.0145, 0.0004, accent, c, seg=48)], (0, 0, 0.046), c)
-    parts.append(cyls("Spring Screws", [((sx * 0.039, sy * 0.039, 0.0535), 0.0042, 0.003, "z", 24) for sx in (-1, 1) for sy in (-1, 1)], silver, c))
-    parts.append(box("Fan Lead", (0.05, -0.02, 0.046), (0.006, 0.004, 0.003), black, c))
+    parts.append(boxes("Corner Posts", [((sx * 0.0305, sy * 0.0305, 0.021), (0.01, 0.01, 0.038)) for sx in (-1, 1) for sy in (-1, 1)], shroud_m, c))
+    parts.append(torus("Fan Ring", (0, 0, 0.0515), 0.0348, 0.0011, accent, c, seg=72, rseg=8))
+    rotor = pivot("Rotor", [blades("Fan", 7, 0.0145, 0.0333, 0.02, 28, 0.046, blade_m, c, sweep=30),
+                            cyl("Hub", (0, 0, 0.046), 0.0145, 0.011, blade_m, c, seg=48),
+                            cyl("Hub Cap", (0, 0, 0.0516), 0.0115, 0.0004, accent, c, seg=48)], (0, 0, 0.046), c)
+    parts.append(cyls("Spring Screws", [((sx * 0.0305, sy * 0.0305, 0.0535), 0.0036, 0.003, "z", 24) for sx in (-1, 1) for sy in (-1, 1)], silver, c))
+    parts.append(box("Fan Lead", (0.035, -0.016, 0.046), (0.004, 0.004, 0.003), black, c))
     cooler = join("CPU Cooler Mesh", parts, c); smooth(cooler); smooth(rotor)
     parent_all("CPU Cooler", [cooler, rotor], c)
 
@@ -926,6 +927,25 @@ def build_ram_spreader(name, plate_rgb, toothed):
     parent_all(name, [spreader], c)
 
 
+def build_cleaning_cloth():
+    """Folded microfibre cleaning cloth, 90 x 70 x 9 mm, lying flat (bottom at z 0): two soft layers,
+    the top one a little smaller with a rolled fold along -x, a darker stitched hem and a small label tag."""
+    clear_coll("Cleaning Cloth"); c = coll("Cleaning Cloth")
+    cloth_m = mat("Cloth", (0.08,0.42,0.62), rough=0.95)
+    hem_m = mat("Cloth Hem", (0.03,0.2,0.32), rough=0.9)
+    tag_m = mat("Cloth Tag", (0.88,0.88,0.84), rough=0.7)
+    parts = []
+    low = box("Layer Low", (0, 0, 0.002), (0.09, 0.07, 0.004), cloth_m, c); bevel(low, 0.0018, seg=3); parts.append(low)
+    high = box("Layer High", (0.002, -0.001, 0.0062), (0.086, 0.067, 0.0042), cloth_m, c); bevel(high, 0.0018, seg=3); parts.append(high)
+    parts.append(cyl("Fold", (-0.043, -0.001, 0.0042), 0.0042, 0.067, cloth_m, c, axis="y", seg=16))
+    w, d, z = 0.08, 0.059, 0.0085
+    parts.append(boxes("Hem", [((0.003, -d / 2, z), (w, 0.0012, 0.0003)), ((0.003, d / 2, z), (w, 0.0012, 0.0003)),
+                               ((0.003 + w / 2, 0, z), (0.0012, d, 0.0003))], hem_m, c))
+    parts.append(box("Tag", (0.036, 0.022, z + 0.0002), (0.012, 0.009, 0.0004), tag_m, c))
+    cloth = join("Cleaning Cloth Mesh", parts, c); smooth(cloth, 45)
+    parent_all("Cleaning Cloth", [cloth], c)
+
+
 def build_ram_spreader_ddr4():
     build_ram_spreader("RAM Spreader DDR4", (0.6,0.08,0.08), True)
 
@@ -937,5 +957,5 @@ def build_ram_spreader_ddr5():
 if __name__ == "__main__":
     for build in (build_case, build_psu, build_case_fan, build_thermal_paste, build_screwdriver, build_screw, build_cpu_cooler, build_gpu, build_gpu_large, build_ssd, build_phone, build_monitor, build_hdmi_plug,
                   build_atx_plug, build_eight_pin_plug, build_power_plug, build_eps_header, build_power_strip, build_usb_stick,
-                  build_office_chair, build_door, build_window, build_parts_rack, build_ram_spreader_ddr4, build_ram_spreader_ddr5):
+                  build_office_chair, build_door, build_window, build_parts_rack, build_ram_spreader_ddr4, build_ram_spreader_ddr5, build_cleaning_cloth):
         build()

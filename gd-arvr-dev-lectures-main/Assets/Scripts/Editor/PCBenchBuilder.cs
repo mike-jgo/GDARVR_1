@@ -274,6 +274,7 @@ public static partial class PCBenchSetup
     {
         int partLayer = EnsureLayer(PCBuildController.PartLayer);
         int boundsLayer = EnsureLayer(PCBuildController.RoomBoundsLayer);
+        EnsureLayer(PCBuildController.WallLayer);
         if (partLayer < 0 || boundsLayer < 0) return;
         Physics.IgnoreLayerCollision(partLayer, boundsLayer, true);
         int moved = 0;
@@ -722,7 +723,9 @@ public static partial class PCBenchSetup
         var go = new GameObject("Start Menu");
         go.transform.SetParent(root, false);
         go.transform.localPosition = new Vector3(0, 0.45f, -0.3f);
-        var canvas = WorldCanvas(go.transform, "Canvas", new Vector2(440, 626), 0.0009f);
+        // Two challenge buttons to a row; the panel grows by a row's height for each row past two.
+        int challengeRows = (stages.Length + 1) / 2;
+        var canvas = WorldCanvas(go.transform, "Canvas", new Vector2(440, 626 + Mathf.Max(0, challengeRows - 2) * 60), 0.0009f);
         Panel(canvas.transform, "Background", new Color(0.03f, 0.05f, 0.07f, 0.92f));
         AnchorTop(Text(canvas.transform, "Title", "<b>PC BUILDER</b>", 40, TextAlignmentOptions.Center, 0).transform, 22, 48, 0);
         var menu = go.AddComponent<StartMenu>();
@@ -740,11 +743,13 @@ public static partial class PCBenchSetup
             var button = UIButton(canvas.transform, $"Challenge {i + 1}", new Vector2(184, 52), Vector2.zero, $"Stage {i + 1}", 24, TextAlignmentOptions.Center);
             var rect = (RectTransform)button.transform;
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1);
-            rect.anchoredPosition = new Vector2(i % 2 == 0 ? -95 : 95, -(290 + 26 + (i / 2) * 60));
+            // A last button on its own is centred.
+            float x = i % 2 == 1 ? 95 : i == stages.Length - 1 ? 0 : -95;
+            rect.anchoredPosition = new Vector2(x, -(290 + 26 + (i / 2) * 60));
             menu.challengeButtons[i] = button;
             menu.challengeLabels[i] = button.GetComponentInChildren<TMP_Text>();
         }
-        float below = 290 + ((stages.Length + 1) / 2) * 60 + 6;
+        float below = 290 + challengeRows * 60 + 6;
         menu.leisureButton = MenuButton(canvas.transform, "Leisure", "Leisure", below);
         menu.settingsButton = MenuButton(canvas.transform, "Settings", "Settings", below + 66);
         menu.exitButton = UIButton(canvas.transform, "Exit", new Vector2(160, 44), Vector2.zero, "Exit", 22, TextAlignmentOptions.Center);

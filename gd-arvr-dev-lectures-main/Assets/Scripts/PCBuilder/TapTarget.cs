@@ -9,6 +9,8 @@ public class TapTarget : MonoBehaviour
     public PCPart part;
     public Transform socket;
     public PCScrew screw;
+    [Tooltip("Stage 5: the paste on the CPU, wiped with this cloth.")]
+    public CleaningCloth wipe;
     [Tooltip("A station: where the player stands, facing the work.")]
     public Transform station;
 

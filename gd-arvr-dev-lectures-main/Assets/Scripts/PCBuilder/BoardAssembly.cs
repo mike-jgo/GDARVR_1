@@ -29,6 +29,7 @@ public class BoardAssembly : MonoBehaviour
     public string badGripMessage = "Hold the board by its edges or the I/O ports, not by the parts on it.";
 
     public bool IsAttached { get; private set; }
+    public bool IsOpen { get; private set; }
 
     private struct Saved { public Transform t; public Transform parent; public Vector3 position; public Quaternion rotation; public Vector3 scale; }
     private readonly List<Saved> saved = new List<Saved>();
@@ -37,7 +38,8 @@ public class BoardAssembly : MonoBehaviour
     // The parts riding on the board: the installed ones (a part left on the mat stays there).
     private readonly List<PCPart> riding = new List<PCPart>();
     private BoxCollider box;
-    private Vector3 boxCenter, boxSize;
+    private Vector3 boxCenter, boxSize, wholeCenter, wholeSize;
+    private bool wholeBox;
 
     private void Awake()
     {
@@ -80,26 +82,67 @@ public class BoardAssembly : MonoBehaviour
             boxCenter = box.center;
             boxSize = box.size;
             var b = BoundsIn(board.transform, board.GetComponentsInChildren<Renderer>());
-            box.center = b.center;
-            box.size = b.size;
+            wholeCenter = b.center;
+            wholeSize = b.size;
+            SetWholeBox(true);
         }
         board.RefreshMaterials();
         board.locked = false;
+    }
+
+    // Stage 5: the board stays screwed in the case, but the parts on it become separate parts again,
+    // held in their slots (which stay on the board), so they can be taken out and put back.
+    public void Open()
+    {
+        if (!IsAttached || IsOpen) return;
+        IsOpen = true;
+        foreach (var part in riding)
+        {
+            var s = saved.Find(x => x.t == part.transform);
+            if (s.t != null) part.transform.SetParent(s.parent, true);
+            part.transform.localScale = s.t != null ? s.scale : part.transform.localScale;
+            foreach (var behaviour in part.GetComponentsInChildren<MonoBehaviour>(true))
+                if (switchedOff.Contains(behaviour)) behaviour.enabled = true;
+            foreach (var c in part.GetComponentsInChildren<Collider>(true))
+                if (collidersOff.Contains(c)) c.enabled = true;
+            var body = part.GetComponent<Rigidbody>();
+            if (body != null)
+            {
+                body.position = part.transform.position;
+                body.rotation = part.transform.rotation;
+                body.detectCollisions = true;
+                body.interpolation = RigidbodyInterpolation.Interpolate;
+            }
+            part.enabled = true;
+        }
+        if (box != null) SetWholeBox(false);
+        board.RefreshMaterials();
+    }
+
+    // Screwed into the case the board is not carried any more: its own box, so the parts that go on
+    // it (paste, cooler, fan) are not stopped by a box around the whole assembly.
+    private void LateUpdate()
+    {
+        if (box != null && IsAttached && !IsOpen && wholeBox == board.IsInstalled) SetWholeBox(!board.IsInstalled);
+    }
+
+    private void SetWholeBox(bool whole)
+    {
+        wholeBox = whole;
+        box.center = whole ? wholeCenter : boxCenter;
+        box.size = whole ? wholeSize : boxSize;
     }
 
     public void Detach()
     {
         if (!IsAttached) return;
         IsAttached = false;
+        IsOpen = false;
         // The board stops being a physics body first, so nothing restored around it can push it.
         board.locked = true;
         var boardBody = board.GetComponent<Rigidbody>();
         if (boardBody != null) boardBody.isKinematic = true;
-        if (box != null)
-        {
-            box.center = boxCenter;
-            box.size = boxSize;
-        }
+        if (box != null) SetWholeBox(false);
         foreach (var s in saved)
         {
             s.t.SetParent(s.parent, false);

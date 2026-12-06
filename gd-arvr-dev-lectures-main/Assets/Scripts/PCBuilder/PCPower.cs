@@ -39,6 +39,8 @@ public class PCPower : MonoBehaviour
 
     public bool SwitchOn { get; private set; }
     public bool IsOn { get; private set; }
+    [Tooltip("Stage 5: decides why the PC does not start and whether it shows a picture.")]
+    public PCService service;
 
     public string Step => SwitchOn ? buttonStep : switchStep;
 
@@ -47,6 +49,7 @@ public class PCPower : MonoBehaviour
     private float buttonDownUntil, fanSpeed, hideHintAt = -1f;
     private Material ledOff;
     private Vector3[] fanAxes;
+    private PCPart[] fanOwners;
     private AudioClip clickClip, startClip, failClip;
 
     private void Awake()
@@ -56,8 +59,11 @@ public class PCPower : MonoBehaviour
         if (powerLed != null) ledOff = powerLed.sharedMaterial;
         // Each rotor spins about its thinnest axis (the fan's axle).
         fanAxes = new Vector3[fans.Length];
+        fanOwners = new PCPart[fans.Length];
         for (int i = 0; i < fans.Length; i++)
         {
+            // A fan on a part that is taken out (the cooler, Stage 5) stays still.
+            fanOwners[i] = fans[i] != null ? fans[i].GetComponentInParent<PCPart>(true) : null;
             var filter = fans[i] != null ? fans[i].GetComponent<MeshFilter>() : null;
             Vector3 size = filter != null && filter.sharedMesh != null ? filter.sharedMesh.bounds.size : Vector3.one;
             fanAxes[i] = size.x <= size.y && size.x <= size.z ? Vector3.right : size.y <= size.z ? Vector3.up : Vector3.forward;
@@ -113,6 +119,8 @@ public class PCPower : MonoBehaviour
     // Why the PC would not start: the first part not plugged in, or the switch.
     private string Problem()
     {
+        // While servicing, a missing part does not stop the fans: the symptoms tell what is wrong.
+        if (service != null && PCService.Active) return SwitchOn ? service.PowerProblem() : noPowerMessage;
         if (stage != null)
             foreach (var part in stage.parts)
                 if (part != null && !part.IsInstalled) return string.Format(missingMessage, part.partName);
@@ -128,6 +136,15 @@ public class PCPower : MonoBehaviour
         Apply();
     }
 
+    // Off with the switch left as it is (the PC shut itself down, or the service job starts).
+    public void Shutdown()
+    {
+        if (!IsOn) return;
+        IsOn = false;
+        Apply();
+        if (stage != null) stage.RefreshProgress();
+    }
+
     public void ResetPower()
     {
         SwitchOn = false;
@@ -140,7 +157,7 @@ public class PCPower : MonoBehaviour
     {
         if (psuSwitch != null) psuSwitch.localRotation = SwitchOn ? switchOff * Quaternion.Euler(switchAngle, 0, 0) : switchOff;
         if (powerLed != null) powerLed.sharedMaterial = IsOn && ledOn != null ? ledOn : ledOff;
-        if (bootScreen != null) bootScreen.SetActive(IsOn);
+        if (bootScreen != null) bootScreen.SetActive(IsOn && (service == null || service.ShowsPicture));
     }
 
     private void Update()
@@ -151,11 +168,12 @@ public class PCPower : MonoBehaviour
             bool down = Time.time < buttonDownUntil;
             powerButton.localPosition = down ? buttonUp - powerButton.localRotation * Vector3.up * buttonTravel : buttonUp;
         }
+        if (bootScreen != null && service != null && bootScreen.activeSelf != (IsOn && service.ShowsPicture)) Apply();
         // Fans spin up over a second and run down over three.
         fanSpeed = Mathf.MoveTowards(fanSpeed, IsOn ? 1f : 0f, Time.deltaTime * (IsOn ? 1f : 0.33f));
         if (fanSpeed > 0f)
             for (int i = 0; i < fans.Length; i++)
-                if (fans[i] != null) fans[i].localRotation *= Quaternion.AngleAxis(fanRpm * 6f * fanSpeed * Time.deltaTime, fanAxes[i]);
+                if (fans[i] != null && (fanOwners[i] == null || fanOwners[i].IsInstalled)) fans[i].localRotation *=Quaternion.AngleAxis(fanRpm * 6f * fanSpeed * Time.deltaTime, fanAxes[i]);
         if (hideHintAt > 0f && Time.time > hideHintAt)
         {
             hideHintAt = -1f;

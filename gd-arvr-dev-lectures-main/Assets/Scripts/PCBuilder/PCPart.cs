@@ -93,6 +93,11 @@ public class PCPart : MonoBehaviour
     // Set every frame by a tool on this part: a red warning, or a green confirm.
     [NonSerialized] public string toolProblem;
     [NonSerialized] public bool toolGood;
+    // Stage 5: in its slot but not pushed all the way in (a fault to find), raised by this much (world).
+    [NonSerialized] public bool Unseated;
+    [NonSerialized] public Vector3 UnseatShift;
+    // Stage 5: why an installed part may not come out now (the PSU is on), or null.
+    public static Func<PCPart, string> ServiceBlock;
 
     public Transform InstalledSocket { get; private set; }
     public bool IsInstalled => InstalledSocket != null;
@@ -106,6 +111,9 @@ public class PCPart : MonoBehaviour
     // Why the held part shows red other than a wrong slot (bad grip, missing part, tool warning).
     public string Problem { get; private set; }
     public bool HasScrews => screws != null && screws.Length > 0;
+    // How it lay on its mat at the start (a part taken out in Stage 5 is laid down like this).
+    public Quaternion StartRotation => startRotation;
+    public Vector3 StartPosition => startPosition;
     public bool IsSecured => IsInstalled && HasScrews && Array.TrueForAll(screws, s => s != null && s.IsDriven);
     public int DrivenScrews
     {
@@ -129,6 +137,10 @@ public class PCPart : MonoBehaviour
 
     private Grabbable grabbable;
     private Rigidbody body;
+    // What a held part or chair cannot pass through: the room and bench (Default), parts, walls.
+    private Vector3 freePosition;
+    private bool hadFreePose;
+    public static int SolidMask => 1 | LayerMask.GetMask(PCBuildController.PartLayer, PCBuildController.WallLayer);
     private float offDeskTime;
     private int stillSteps;
     private RayInteractable ray;
@@ -237,6 +249,24 @@ public class PCPart : MonoBehaviour
             && (ignoreRoll ? Vector3.Angle(rotation * Vector3.forward, orientation * Vector3.forward)
                 : Quaternion.Angle(rotation, orientation)) <= angle;
 
+    // Coming down onto a slot it can go into: within the part's own size (plus its snap distance)
+    // of it, and within half that sideways, so pushing in from the side through a wall still stops.
+    // Measured from where it stands (not where the hand is: that may be past a wall already).
+    private bool NearFreeSlot(Collider[] colliders, Vector3 at)
+    {
+        float reach = 0f;
+        foreach (var c in colliders)
+            if (c.enabled && !c.isTrigger) reach = Mathf.Max(reach, c.bounds.extents.magnitude);
+        foreach (var socket in sockets)
+        {
+            if (!CanUse(socket)) continue;
+            float snap = snapDistance * socket.lossyScale.x;
+            Vector3 d = at - socket.position;
+            if (d.magnitude < reach + snap && new Vector2(d.x, d.z).magnitude < reach * 0.5f + snap) return true;
+        }
+        return false;
+    }
+
     public static bool IsOccupied(Transform socket)
     {
         foreach (var part in Registered)
@@ -294,19 +324,60 @@ public class PCPart : MonoBehaviour
 
     // Installed with something installed on top of it (the CPU under the paste or cooler), also
     // when this is a shelf part standing in for the part the top one needs.
-    public bool IsCovered
+    public bool IsCovered => CoveredBy != null;
+
+    // The first plug in one of this card's ports (a card cannot come out with cables in it).
+    public PCPart PlugIn
     {
         get
         {
-            if (!IsInstalled) return false;
+            if (!portsNeedInstall) return null;
+            foreach (var part in Registered)
+                if (part != null && part != this && part.IsInstalled && part.InstalledSocket.IsChildOf(transform)) return part;
+            return null;
+        }
+    }
+
+    // The part on top of this one (the paste or cooler on the CPU), or null.
+    public PCPart CoveredBy
+    {
+        get
+        {
+            if (!IsInstalled) return null;
             foreach (var part in Registered)
             {
                 if (part == null || !part.IsInstalled || part.needs == null) continue;
                 foreach (var need in part.needs)
-                    if (need == this || (need != null && need.sockets != null && Array.IndexOf(need.sockets, InstalledSocket) >= 0)) return true;
+                    if (need == this || (need != null && need.sockets != null && Array.IndexOf(need.sockets, InstalledSocket) >= 0)) return part;
             }
-            return false;
+            return null;
         }
+    }
+
+    // Why this installed part cannot be taken out now, or null.
+    public string TakeOutProblem
+    {
+        get
+        {
+            string block = ServiceBlock?.Invoke(this);
+            if (block != null) return block;
+            if (locked || IsSecured) return $"The {partName} is screwed in.";
+            var top = CoveredBy;
+            if (top != null) return $"Take the {top.partName} off first.";
+            var plug = PlugIn;
+            if (plug != null) return $"Unplug the {plug.partName} first.";
+            return null;
+        }
+    }
+
+    // Takes an installed part out of its slot and lays it at a pose (Stage 5, by a tap).
+    public void TakeOut(Vector3 position, Quaternion rotation)
+    {
+        if (!IsInstalled) return;
+        InstalledSocket = null;
+        Unseated = false;
+        Removed?.Invoke(this);
+        FlyTo(position, rotation, () => { if (body != null && !IsHeld) body.isKinematic = false; });
     }
 
     private void LateUpdate()
@@ -335,6 +406,21 @@ public class PCPart : MonoBehaviour
                 return;
             }
         }
+        // A held part stops at solids (case, desk, shelves, other parts), except within its own size of
+        // a free slot it fits, where it is guided in (the board's I/O ports go through the case's
+        // cut-out); tools keep going, they show red when they touch the wrong thing.
+        // Also on the release frame: the release itself moves the part to the hand once more.
+        if ((IsHeld || wasHeld) && !isTool && AlignedSocket == null && body != null)
+        {
+            var colliders = GetComponentsInChildren<Collider>();
+            if (!NearFreeSlot(colliders, hadFreePose ? freePosition : transform.position))
+            {
+                if (hadFreePose) HeldCollision.Sweep(body, freePosition, transform.position, SolidMask, false);
+                HeldCollision.PushOut(transform, colliders, SolidMask, false);
+            }
+        }
+        hadFreePose = IsHeld;
+        freePosition = transform.position;
         string lastProblem = Problem;
         // The slot it lined up with on the last held frame: physics runs between the release and
         // this check, so on a long frame the part can fall out of range of the slot it showed green on.
@@ -345,6 +431,7 @@ public class PCPart : MonoBehaviour
             if (IsInstalled)
             {
                 InstalledSocket = null;
+                Unseated = false;
                 Removed?.Invoke(this);
             }
             PickedUp?.Invoke(this);
@@ -439,7 +526,8 @@ public class PCPart : MonoBehaviour
     // be grabbed; pointing at them still works.
     private void ApplyLock()
     {
-        bool off = locked || IsSecured || IsCovered || !GameSession.Playing;
+        bool off = locked || IsSecured || IsCovered || !GameSession.Playing
+            || (IsInstalled && (PlugIn != null || ServiceBlock?.Invoke(this) != null));
         if (grabOff == off) return;
         grabOff = off;
         foreach (var behaviour in grabInteractables) behaviour.enabled = !off;
@@ -457,6 +545,7 @@ public class PCPart : MonoBehaviour
         flyDone = null;
         lifted = inspecting = springing = false;
         liftBlend = 0f;
+        Unseated = false;
         InstalledSocket = socket;
         AlignedSocket = null;
         Hold(socket);
@@ -475,6 +564,7 @@ public class PCPart : MonoBehaviour
         lifted = inspecting = springing = false;
         liftBlend = 0f;
         InstalledSocket = null;
+        Unseated = false;
         offDeskTime = 0f;
         if (screws != null) foreach (var s in screws) if (s != null) s.ResetScrew();
         if (installedVisual != null) SetHidden(false);
@@ -522,7 +612,7 @@ public class PCPart : MonoBehaviour
             }
             body.isKinematic = true;
         }
-        transform.SetPositionAndRotation(socket.position, socket.rotation);
+        transform.SetPositionAndRotation(socket.position + (Unseated ? UnseatShift : Vector3.zero), socket.rotation);
     }
 
     // A short trigger press on the part (the ray hardly moving) is a tap: TapPlacer picks the part.

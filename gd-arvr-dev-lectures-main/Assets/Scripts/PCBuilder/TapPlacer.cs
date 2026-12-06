@@ -52,6 +52,13 @@ public class TapPlacer : MonoBehaviour
             Deselect();
             return;
         }
+        // Stage 5: a tap on an installed part takes it out (or says why it cannot come out).
+        if (part.IsInstalled && PCService.Instance != null && PCService.Active)
+        {
+            Deselect();
+            PCService.Instance.TapInstalled(part);
+            return;
+        }
         // Installed, locked or busy parts only show their info.
         if (part.IsInstalled || part.locked || part.IsHeld || part.IsFlying) return;
         Deselect();
@@ -76,6 +83,7 @@ public class TapPlacer : MonoBehaviour
         }
         if (!GameSession.Playing || driving) return;
         if (target.screw != null) TapScrew(target.screw);
+        else if (target.wipe != null) TapPaste(target.wipe);
         else if (target.socket != null && target.part == Selected) Place(Selected, target.socket);
     }
 
@@ -131,6 +139,40 @@ public class TapPlacer : MonoBehaviour
         driving = false;
     }
 
+    // The cloth flies to the paste on the CPU, rubs it off and flies back.
+    private void TapPaste(CleaningCloth cloth)
+    {
+        if (Selected == null || Selected.GetComponent<CleaningCloth>() != cloth) return;
+        if (!cloth.CanWipe)
+        {
+            Warn(cloth.part, cloth.transform, cloth.coolerMessage);
+            return;
+        }
+        StartCoroutine(Wipe(cloth));
+    }
+
+    private IEnumerator Wipe(CleaningCloth cloth)
+    {
+        driving = true;
+        var tool = cloth.part;
+        Vector3 homePosition = tool.transform.position;
+        Quaternion homeRotation = tool.transform.rotation;
+        float scale = tool.transform.lossyScale.x;
+        Vector3 over = cloth.PastePosition + Vector3.up * 0.008f * scale;
+        tool.FlyTo(over, homeRotation, null, 0.45f);
+        while (tool.IsFlying) yield return null;
+        // Two quick rubs, then the paste is gone.
+        for (int i = 0; i < 4 && !tool.IsHeld; i++)
+        {
+            tool.FlyTo(over + homeRotation * Vector3.right * ((i % 2 == 0 ? 1 : -1) * 0.012f * scale), homeRotation, null, 0.12f);
+            while (tool.IsFlying) yield return null;
+        }
+        if (!tool.IsHeld) cloth.Wipe();
+        if (!tool.IsHeld) tool.FlyTo(homePosition, homeRotation, null, 0.45f);
+        while (tool.IsFlying) yield return null;
+        driving = false;
+    }
+
     private void Warn(PCPart part, Transform at, string text)
     {
         foreach (var controller in controllers)
@@ -155,7 +197,29 @@ public class TapPlacer : MonoBehaviour
             Deselect();
         UpdateSlots();
         UpdateScrews();
+        UpdateWipe();
         UpdateStations();
+    }
+
+    // With the cloth picked, the paste on the CPU can be tapped.
+    private TapTarget wipeTarget;
+    private void UpdateWipe()
+    {
+        var cloth = Selected != null ? Selected.GetComponent<CleaningCloth>() : null;
+        bool on = cloth != null && cloth.HasPaste && !Selected.IsFlying;
+        if (wipeTarget == null)
+        {
+            if (!on) return;
+            float size = 0.03f * cloth.transform.lossyScale.x;
+            wipeTarget = TapTarget.Create("Paste Tap", transform, Vector3.zero, Vector3.one * size);
+            wipeTarget.transform.SetParent(null, false);
+        }
+        if (on)
+        {
+            wipeTarget.wipe = cloth;
+            wipeTarget.transform.position = cloth.PastePosition;
+        }
+        if (wipeTarget.gameObject.activeSelf != on) wipeTarget.gameObject.SetActive(on);
     }
 
     // The selected part's free slots can be tapped; the one the ray is on shows green.

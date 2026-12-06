@@ -101,6 +101,16 @@ public static partial class PCBenchSetup
 
         var westBounds = west.GetComponent<Renderer>().bounds;
         var north = room.transform.Find("Wall2");
+        // Walls (and the door/window blockers) on their own layer: the head check greys only for them.
+        int wallLayer = LayerMask.NameToLayer(PCBuildController.WallLayer);
+        if (wallLayer >= 0)
+            foreach (var wall in new[] { west, north, root.Find("South Wall"), root.Find("East Wall") })
+                if (wall != null)
+                    foreach (var t in wall.GetComponentsInChildren<Transform>(true))
+                    {
+                        Undo.RecordObject(t.gameObject, "Wall layer");
+                        t.gameObject.layer = wallLayer;
+                    }
         float northZ = north != null ? north.GetComponent<Renderer>().bounds.min.z : float.MaxValue;
         var chair = ReplaceChair(root, floorTop);
         Vector2 roomMin = new Vector2(westBounds.max.x, southBounds.max.z), roomMax = new Vector2(eastBounds.min.x, northZ);

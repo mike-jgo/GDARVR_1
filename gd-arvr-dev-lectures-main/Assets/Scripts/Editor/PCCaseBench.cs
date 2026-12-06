@@ -154,7 +154,7 @@ public static partial class PCBenchSetup
         }
         var coolerPart = Finish(cooler, coolerSockets, new Renderer[0], 0.04f, 30f,
             "CPU Cooler", "Arvex Wisp Stealth", "Arvex",
-            "Low-profile down-draft cooler\n92 mm fan\nFor AX4 CPUs up to 65 W",
+            "Low-profile down-draft cooler, 76 x 76 mm\n70 mm fan\nFor AX4 CPUs up to 65 W",
             "Pulls heat out of the CPU through its metal fins and blows it away with its fan.",
             "Sits on the CPU with thermal paste between them; its spring screws hold it to the board. The fan plugs into the CPU_FAN header.",
             "Now the CPU cooler: set it flat on the CPU, fan side up.",

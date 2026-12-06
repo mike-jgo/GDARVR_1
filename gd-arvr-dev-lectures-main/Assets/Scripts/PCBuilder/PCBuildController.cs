@@ -3,7 +3,7 @@ using UnityEngine.Events;
 using CharacterController = Oculus.Interaction.Locomotion.CharacterController;
 
 // Runs one stage of the build (Stage 1 the motherboard, Stage 2 the case, Stage 3 cables and
-// power-on, Stage 4 the operating system): shows part info, the
+// power-on, Stage 4 the operating system, Stage 5 servicing): shows part info, the
 // fits / wrong-slot / problem hints, the inventory checklist and the guide, and plays a
 // sound for each event. The parts array is in the suggested build order; the guide (one, shared by
 // the stages, showing the first stage not done yet) points at the
@@ -42,15 +42,17 @@ public class PCBuildController : MonoBehaviour
     public PCPower power;
     [Tooltip("Stage 4: done once the operating system is installed.")]
     public OsInstaller os;
+    [Tooltip("Stage 5: done once the service jobs are.")]
+    public PCService service;
 
     public UnityEvent onBuildComplete;
     public bool IsComplete { get; private set; }
 
     // Checklist steps after the parts: Stage 3 the switch and the power button, Stage 4 Setup.
-    public string[] StepNames => power != null ? new[] { "PSU switch on", "Power button" }
+    public string[] StepNames => service != null ? service.StepNames : power != null ? new[] { "PSU switch on", "Power button" }
         : os != null ? new[] { "Boot from USB", $"Install {os.osName}" } : new string[0];
 
-    public bool StepDone(int i) => power != null ? (i == 0 ? power.SwitchOn || power.IsOn : power.IsOn)
+    public bool StepDone(int i) => service != null ? service.StepDone(i) : power != null ? (i == 0 ? power.SwitchOn || power.IsOn : power.IsOn)
         : os != null && (i == 0 ? os.SetupStarted : os.Installed);
 
     // The stage being worked on: the first one not complete, or the last once all are.
@@ -60,7 +62,8 @@ public class PCBuildController : MonoBehaviour
         {
             var stage = this;
             while (stage.previousStage != null) stage = stage.previousStage;
-            while (stage.IsComplete && stage.nextStage != null) stage = stage.nextStage;
+            // Stage 5 (servicing) is not current until its jobs start.
+            while (stage.IsComplete && stage.nextStage != null && (stage.nextStage.service == null || PCService.Active)) stage = stage.nextStage;
             return stage;
         }
     }
@@ -69,6 +72,8 @@ public class PCBuildController : MonoBehaviour
 
     // Loose parts fall through the room's coarse furniture bounds and land on the real desk top.
     public const string PartLayer = "PC Part", RoomBoundsLayer = "Room Bounds";
+    // The room's walls: the only thing that greys the view when the head goes into it.
+    public const string WallLayer = "Room Walls";
     private float hideHintAt = -1f;
 
     private void Awake()
@@ -86,16 +91,21 @@ public class PCBuildController : MonoBehaviour
         completeClip = Tones(rate, 0.12f, 0.45f, 523.25f, 659.25f, 783.99f, 1046.5f);
     }
 
-    // Meta's movement queries and its physical capsule both need to ignore loose parts.
+    // Meta's movement queries and its physical capsule both need to ignore loose parts. The head
+    // check that greys the view looks only at the walls, so leaning over the bench stays clear.
     public static void IgnorePlayerPartCollisions()
     {
-        int layer = LayerMask.NameToLayer(PartLayer);
+        int layer = LayerMask.NameToLayer(PartLayer), walls = LayerMask.NameToLayer(WallLayer);
         if (layer < 0) return;
         foreach (var player in FindObjectsByType<CharacterController>(FindObjectsInactive.Include))
         {
             player.LayerMask &= ~(1 << layer);
+            if (walls >= 0) player.LayerMask |= 1 << walls;
             foreach (var collider in player.GetComponents<Collider>()) collider.excludeLayers |= 1 << layer;
         }
+        if (walls >= 0)
+            foreach (var tunneling in FindObjectsByType<Oculus.Interaction.Locomotion.WallPenetrationTunneling>(FindObjectsInactive.Include))
+                tunneling.LayerMask = 1 << walls;
     }
 
     private System.Collections.Generic.IEnumerable<PCPart> AllParts()
@@ -219,6 +229,7 @@ public class PCBuildController : MonoBehaviour
         foreach (var part in AllParts()) part.ResetToStart();
         if (power != null) power.ResetPower();
         if (os != null) os.ResetOs();
+        if (service != null) service.ResetService();
         if (hintPanel != null) hintPanel.Hide();
         UpdateRevealed();
         RefreshProgress();
@@ -303,9 +314,11 @@ public class PCBuildController : MonoBehaviour
             if (!IsDone(part)) { next = part; break; }
         bool partsDone = next == null;
         // Once the OS is in, the USB stick may come out again.
-        bool complete = os != null ? os.Installed : partsDone && (power == null || power.IsOn);
+        bool complete = service != null ? service.Done : os != null ? os.Installed : partsDone && (power == null || power.IsOn);
+        // While the PC is serviced (Stage 5), the earlier stages stay done when parts come out.
+        if (IsComplete && service == null && PCService.Active) complete = true;
         if (phone != null && ShowsOnPhone(complete))
-            phone.SetObjective(complete ? completeMessage : partsDone ? (os != null ? os.Step : power.Step) : NextStep(next));
+            phone.SetObjective(complete ? completeMessage : service != null ? service.Step : partsDone ? (os != null ? os.Step : power.Step) : NextStep(next));
         bool wasComplete = IsComplete;
         IsComplete = complete;
         if (complete && !wasComplete)
@@ -319,7 +332,7 @@ public class PCBuildController : MonoBehaviour
     }
 
     // Stages whose lists share one spot (the case table) show only the current one's.
-    private void UpdateInventories()
+    public void UpdateInventories()
     {
         var stage = this;
         while (stage.previousStage != null) stage = stage.previousStage;
@@ -376,6 +389,11 @@ public class PCBuildController : MonoBehaviour
         if (os != null && !os.Installed)
         {
             os.CompleteInstantly();
+            RefreshProgress();
+            return true;
+        }
+        if (service != null && service.DebugAdvance())
+        {
             RefreshProgress();
             return true;
         }

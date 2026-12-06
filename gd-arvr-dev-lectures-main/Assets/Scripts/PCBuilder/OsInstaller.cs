@@ -55,11 +55,15 @@ public class OsInstaller : MonoBehaviour
     enum Page { Off, Post, NoOs, Logo, Setup, Disk, Installing, Restarting, Desktop }
 
     public bool Installed { get; private set; }
+    // The OS is on the drive that is in now (Stage 5 swaps the SSD for an empty one).
+    public bool HasOs => Installed && (osDrive == null || osDrive.IsInstalled);
+    public bool OnDesktop => page == Page.Desktop;
     // Setup is running from the stick (or has finished).
     public bool SetupStarted => Installed || page == Page.Setup || page == Page.Disk || page == Page.Installing || page == Page.Restarting;
 
     private Page page;
     private float pageStart;
+    private PCPart osDrive;
     private int chosenDisk = -1;   // 0 the SSD, 1 the USB stick
     private bool wasOn, usbPulled, shownUsb;
     private Color rowColor;
@@ -115,10 +119,10 @@ public class OsInstaller : MonoBehaviour
                 if (usbIn != shownUsb) ShowNoOsText();   // the stick went in or out on this page
                 break;
             case Page.Post:
-                if (t > 1.5f) Show(Installed ? Page.Logo : usbIn ? Page.Logo : Page.NoOs);
+                if (t > 1.5f) Show(HasOs ? Page.Logo : usbIn ? Page.Logo : Page.NoOs);
                 break;
             case Page.Logo:
-                if (t > 2f) Show(Installed ? Page.Desktop : usbIn ? Page.Setup : Page.NoOs);
+                if (t > 2f) Show(HasOs ? Page.Desktop : usbIn ? Page.Setup : Page.NoOs);
                 break;
             case Page.Setup:
             case Page.Disk:
@@ -139,6 +143,7 @@ public class OsInstaller : MonoBehaviour
                     if (f >= 1f)
                     {
                         Installed = true;
+                        osDrive = CurrentDrive();
                         Show(Page.Restarting);
                     }
                 }
@@ -202,7 +207,7 @@ public class OsInstaller : MonoBehaviour
         if (next == Page.Installing && progressFill != null) progressFill.anchorMax = new Vector2(0f, 1f);
         if (next == Page.Post || next == Page.NoOs) ShowBios();
         if (next == Page.NoOs) ShowNoOsText();
-        if (logoText != null && next == Page.Logo) logoText.text = Installed ? $"<b>{osName}</b>\n<size=60%>Starting...</size>" : $"<b>{osName} Setup</b>\n<size=60%>Loading...</size>";
+        if (logoText != null && next == Page.Logo) logoText.text = HasOs ? $"<b>{osName}</b>\n<size=60%>Starting...</size>" : $"<b>{osName} Setup</b>\n<size=60%>Loading...</size>";
         if (logoText != null && next == Page.Restarting) logoText.text = $"<b>{osName}</b>\n<size=60%>Restarting...</size>";
 
         Set(postPage, next == Page.Post);
@@ -270,15 +275,27 @@ public class OsInstaller : MonoBehaviour
         if (power != null && !power.IsOn) power.TurnOn();
         wasOn = true;
         Installed = true;
+        osDrive = CurrentDrive();
         Show(Page.Desktop);
     }
 
     public void ResetOs()
     {
         Installed = false;
+        osDrive = null;
         wasOn = power != null && power.IsOn;
         if (wasOn) Boot();
         else Show(Page.Off);
+    }
+
+    // The SSD in the board now (the build's, a shelf one or Stage 5's new one).
+    public PCPart CurrentDrive()
+    {
+        if (hardware == null) return null;
+        foreach (var part in hardware.parts) if (part != null && part.partName == "SSD" && part.IsInstalled) return part;
+        if (hardware.alternatives != null)
+            foreach (var part in hardware.alternatives) if (part != null && part.partName == "SSD" && part.IsInstalled) return part;
+        return null;
     }
 
     private void Click() => Play(clickClip);

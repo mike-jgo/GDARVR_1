@@ -61,6 +61,7 @@ public static partial class PCBenchSetup
         os.hardware = stage3.previousStage != null ? stage3.previousStage.previousStage : null;
         power.bootScreen = BuildOsScreen(monitor, os);
         controller.inventory = CaseTableInventory(root, controller, new List<PCPart> { usb }, stage3.inventory);
+        BuildStage5(root, shelfTop, wallZ, controller, os);
     }
 
     // The monitor's picture while the PC is on: one page per OsInstaller step.
