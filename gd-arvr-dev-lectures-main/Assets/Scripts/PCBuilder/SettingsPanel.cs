@@ -4,20 +4,23 @@ using UnityEngine.UI;
 
 // The settings: a floating panel that opens in front of the player with the left controller's Menu
 // button (or Settings on the start menu) and stays where it opened. Volumes, hints, turning, the
-// comfort vignette, graphics quality and the way back to the start menu. Values live in GameSession.
+// comfort vignette, graphics quality, the guide panel and the way back to the start menu. Values
+// live in GameSession.
 public class SettingsPanel : MonoBehaviour
 {
     public GameObject content;
     public StartMenu menu;
+    public GuidePanel guide;
     public Slider masterSlider, effectsSlider;
-    public Button hintsButton, turnButton, angleButton, comfortButton, graphicsButton, menuButton, closeButton;
+    public Button hintsButton, turnButton, angleButton, comfortButton, graphicsButton, menuButton, guideButton, closeButton;
     public TMP_Text hintsLabel, turnLabel, angleLabel, comfortLabel, graphicsLabel;
     [Tooltip("Metres in front of the player's eyes, before the room scale.")]
     public float distance = 0.45f;
     [Tooltip("Metres below eye height, before the room scale.")]
     public float drop = 0.12f;
 
-    public bool IsOpen => content.activeSelf;
+    // Open while it or the guide panel shown in its place is up.
+    public bool IsOpen => content.activeSelf || (guide != null && guide.IsOpen);
 
     private bool fromMenu;
 
@@ -34,10 +37,11 @@ public class SettingsPanel : MonoBehaviour
         });
         comfortButton.onClick.AddListener(() => GameSession.SetComfort((GameSession.Comfort + 1) % GameSession.ComfortNames.Length));
         graphicsButton.onClick.AddListener(() => GameSession.SetGraphics((GameSession.Graphics + 1) % GameSession.GraphicsNames.Length));
-        menuButton.onClick.AddListener(() =>
+        menuButton.onClick.AddListener(MainMenu);
+        guideButton.onClick.AddListener(() =>
         {
-            Close();
-            if (GameSession.Current != null) GameSession.Current.OpenMenu();
+            content.SetActive(false);
+            guide.Open(transform);
         });
         closeButton.onClick.AddListener(Close);
         content.SetActive(false);
@@ -67,9 +71,23 @@ public class SettingsPanel : MonoBehaviour
         content.SetActive(true);
     }
 
+    // Back from the guide panel, in the same spot.
+    public void Show()
+    {
+        Sync();
+        content.SetActive(true);
+    }
+
+    public void MainMenu()
+    {
+        Close();
+        if (GameSession.Current != null) GameSession.Current.OpenMenu();
+    }
+
     public void Close()
     {
         content.SetActive(false);
+        if (guide != null) guide.Hide();
         if (fromMenu && GameSession.Mode == GameMode.None) menu.content.SetActive(true);
         fromMenu = false;
     }

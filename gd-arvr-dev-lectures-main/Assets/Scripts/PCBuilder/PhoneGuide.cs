@@ -2,7 +2,7 @@ using System;
 using TMPro;
 using UnityEngine;
 
-// The phone's guide screen: the current step of the build.
+// The guide panel's guide page: the current step of the build.
 public class PhoneGuide : MonoBehaviour
 {
     public TMP_Text message;

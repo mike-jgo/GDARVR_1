@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Builds the Stage 1 (motherboard) bench: the team's Motherboard with CPU, two DDR sticks,
-// an M.2 SSD and a graphics card, plus the info, hint, inventory and phone panels. The board is
+// an M.2 SSD and a graphics card, plus the info, hint, inventory and guide panels. The board is
 // a part too, locked until Stage 1 is done; then it carries everything on it to the case.
 // Everything is laid out in real-world metres relative to the desk top; AddBench scales the
 // finished bench to the office.
@@ -150,7 +150,7 @@ public static partial class PCBenchSetup
         controller.infoPanel = BuildInfoPanel(root, new Vector3(0f, 0.40f, 0f), 0.45f, 0f);
         controller.hintPanel = BuildHintPanel(root);
         controller.inventory = BuildInventory(root, controller, parts);
-        controller.phone = BuildPhone(root);
+        controller.phone = BuildGuidePanel(root);
 
         var assembly = root.gameObject.AddComponent<BoardAssembly>();
         assembly.board = boardPart;
@@ -565,126 +565,89 @@ public static partial class PCBenchSetup
         footerRect.sizeDelta = new Vector2(280, 30);
         footerRect.anchoredPosition = new Vector2(0, 75);
         inventory.footer = footer;
-        inventory.resetButton = UIButton(canvas.transform, "Reset", new Vector2(160, 40), new Vector2(0, -height / 2 + 32), "Reset build", 20, TextAlignmentOptions.Center);
+        inventory.resetButton = UIButton(canvas.transform, "Reset", new Vector2(128, 40), new Vector2(-62, -height / 2 + 32), "Reset build", 20, TextAlignmentOptions.Center);
+        inventory.menuButton = UIButton(canvas.transform, "Menu", new Vector2(110, 40), new Vector2(68, -height / 2 + 32), "Menu", 20, TextAlignmentOptions.Center);
         AddCanvasInteraction(canvas.gameObject);
         return inventory;
     }
 
-    // The phone: the guide (the next step) and the item catalogue, switched with tabs.
-    static PhoneGuide BuildPhone(Transform root)
+    // The guide panel: the guide (the next step) and the item catalogue, switched with the tabs at
+    // the top. Floats where the settings panel was (Guide on the settings panel opens it).
+    static PhoneGuide BuildGuidePanel(Transform root)
     {
-        var phoneObject = BuildPhoneObject(root, out float screenTop);
-        // Lies on the glass, top of the screen towards the phone's top (+z), readable from above.
-        var canvas = WorldCanvas(phoneObject.transform, "Screen UI", new Vector2(302, 658), 0.000242f);
-        canvas.transform.localPosition = new Vector3(0, screenTop + 0.0003f, 0);
-        canvas.transform.localRotation = Quaternion.Euler(90, 0, 0);
-        var screen = Panel(canvas.transform, "Screen", new Color(0.13f, 0.15f, 0.18f, 1f));
-        const float tabBar = 56;
+        var go = new GameObject("Guide Panel");
+        go.transform.SetParent(root, false);
+        go.transform.localPosition = new Vector3(0, 0.45f, -0.3f);
+        var canvas = WorldCanvas(go.transform, "Canvas", new Vector2(460, 760), 0.0009f);
+        Panel(canvas.transform, "Background", new Color(0.03f, 0.05f, 0.07f, 0.92f));
+        var panel = go.AddComponent<GuidePanel>();
+        panel.content = canvas.gameObject;
+        panel.guideTab = UIButton(canvas.transform, "Tab Guide", new Vector2(190, 52), Vector2.zero, "Guide", 22, TextAlignmentOptions.Center);
+        AnchorTopCentre(panel.guideTab.transform, -105, 18);
+        panel.catalogueTab = UIButton(canvas.transform, "Tab Catalogue", new Vector2(190, 52), Vector2.zero, "Catalogue", 22, TextAlignmentOptions.Center);
+        AnchorTopCentre(panel.catalogueTab.transform, 105, 18);
+        const float top = 84, bottom = 96;
 
         // Guide.
-        var messages = Page(screen.transform, "Guide", tabBar);
-        var phone = canvas.gameObject.AddComponent<PhoneGuide>();
-        Text(messages, "Heading", "Next step", 30, TextAlignmentOptions.Top, 18);
-        var bubble = Panel(messages, "Bubble", new Color(0.1f, 0.55f, 0.55f, 0.9f));
+        var guide = Page(canvas.transform, "Guide", bottom, top);
+        panel.guidePage = guide.gameObject;
+        var phone = go.AddComponent<PhoneGuide>();
+        Text(guide, "Heading", "Next step", 30, TextAlignmentOptions.Top, 18);
+        var bubble = Panel(guide, "Bubble", new Color(0.1f, 0.55f, 0.55f, 0.9f));
         var bubbleRect = (RectTransform)bubble.transform;
-        bubbleRect.offsetMin = new Vector2(16, 24);
-        bubbleRect.offsetMax = new Vector2(-16, -80);
-        phone.message = Text(bubble.transform, "Message", "", 26, TextAlignmentOptions.TopLeft, 16);
-
-        var apps = canvas.gameObject.AddComponent<PhoneApps>();
-        apps.messagesPage = messages.gameObject;
+        bubbleRect.offsetMin = new Vector2(24, 12);
+        bubbleRect.offsetMax = new Vector2(-24, -66);
+        phone.message = Text(bubble.transform, "Message", "", 26, TextAlignmentOptions.TopLeft, 18);
 
         // Item catalogue.
-        var catalogue = Page(screen.transform, "Catalogue", tabBar);
-        apps.cataloguePage = catalogue.gameObject;
-        apps.itemTitle = Text(catalogue, "Title", "", 26, TextAlignmentOptions.Center, 0);
-        AnchorTop(apps.itemTitle.transform, 12, 36, 50);
-        apps.closeCatalogueButton = UIButton(catalogue, "Close", new Vector2(40, 40), Vector2.zero, "X", 22, TextAlignmentOptions.Center);
-        AnchorTopRight(apps.closeCatalogueButton.transform, 26, 30);
+        var catalogue = Page(canvas.transform, "Catalogue", bottom, top);
+        panel.cataloguePage = catalogue.gameObject;
+        panel.itemTitle = Text(catalogue, "Title", "", 28, TextAlignmentOptions.Center, 0);
+        AnchorTop(panel.itemTitle.transform, 8, 36, 24);
         var imageGo = new GameObject("Image", typeof(RectTransform), typeof(RawImage));
         imageGo.transform.SetParent(catalogue, false);
         var imageRect = (RectTransform)imageGo.transform;
         imageRect.anchorMin = imageRect.anchorMax = new Vector2(0.5f, 1);
         imageRect.pivot = new Vector2(0.5f, 1);
-        imageRect.sizeDelta = new Vector2(130, 130);
-        imageRect.anchoredPosition = new Vector2(0, -54);
-        apps.itemImage = imageGo.GetComponent<RawImage>();
-        apps.itemBody = Text(catalogue, "Body", "", 17, TextAlignmentOptions.TopLeft, 0);
-        var bodyRect = (RectTransform)apps.itemBody.transform;
-        bodyRect.offsetMin = new Vector2(18, 64);
-        bodyRect.offsetMax = new Vector2(-18, -194);
-        apps.itemBody.enableAutoSizing = true;
-        apps.itemBody.fontSizeMin = 11;
-        apps.itemBody.fontSizeMax = 17;
-        apps.previousButton = UIButton(catalogue, "Back", new Vector2(70, 44), Vector2.zero, "<", 26, TextAlignmentOptions.Center);
-        AnchorBottom(apps.previousButton.transform, -100, 32);
-        apps.nextButton = UIButton(catalogue, "Forward", new Vector2(70, 44), Vector2.zero, ">", 26, TextAlignmentOptions.Center);
-        AnchorBottom(apps.nextButton.transform, 100, 32);
-        apps.itemPage = Text(catalogue, "Page", "", 20, TextAlignmentOptions.Center, 0);
-        AnchorBottom(apps.itemPage.transform, 0, 32);
-        ((RectTransform)apps.itemPage.transform).sizeDelta = new Vector2(110, 44);
-
-        // Tabs.
-        apps.messagesTab = UIButton(screen.transform, "Tab Guide", new Vector2(130, 44), Vector2.zero, "Guide", 16, TextAlignmentOptions.Center);
-        AnchorBottom(apps.messagesTab.transform, -70, 28);
-        apps.catalogueTab = UIButton(screen.transform, "Tab Catalogue", new Vector2(130, 44), Vector2.zero, "Catalogue", 16, TextAlignmentOptions.Center);
-        AnchorBottom(apps.catalogueTab.transform, 70, 28);
-        foreach (var tab in new[] { apps.messagesTab, apps.catalogueTab })
-        {
-            // One line, shrunk to fit the narrow tab.
-            var label = tab.GetComponentInChildren<TMP_Text>();
-            Stretch((RectTransform)label.transform, 4);
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 10;
-            label.fontSizeMax = 16;
-        }
+        imageRect.sizeDelta = new Vector2(150, 150);
+        imageRect.anchoredPosition = new Vector2(0, -50);
+        panel.itemImage = imageGo.GetComponent<RawImage>();
+        panel.itemBody = Text(catalogue, "Body", "", 20, TextAlignmentOptions.TopLeft, 0);
+        var bodyRect = (RectTransform)panel.itemBody.transform;
+        bodyRect.offsetMin = new Vector2(30, 64);
+        bodyRect.offsetMax = new Vector2(-30, -210);
+        panel.itemBody.enableAutoSizing = true;
+        panel.itemBody.fontSizeMin = 12;
+        panel.itemBody.fontSizeMax = 20;
+        panel.previousButton = UIButton(catalogue, "Back", new Vector2(80, 48), Vector2.zero, "<", 28, TextAlignmentOptions.Center);
+        AnchorBottom(panel.previousButton.transform, -120, 30);
+        panel.nextButton = UIButton(catalogue, "Forward", new Vector2(80, 48), Vector2.zero, ">", 28, TextAlignmentOptions.Center);
+        AnchorBottom(panel.nextButton.transform, 120, 30);
+        panel.itemPage = Text(catalogue, "Page", "", 22, TextAlignmentOptions.Center, 0);
+        AnchorBottom(panel.itemPage.transform, 0, 30);
+        ((RectTransform)panel.itemPage.transform).sizeDelta = new Vector2(120, 48);
         catalogue.gameObject.SetActive(false);
+
+        panel.settingsButton = UIButton(canvas.transform, "Settings", new Vector2(136, 52), Vector2.zero, "Settings", 22, TextAlignmentOptions.Center);
+        AnchorBottom(panel.settingsButton.transform, -146, 46);
+        panel.menuButton = UIButton(canvas.transform, "Main Menu", new Vector2(136, 52), Vector2.zero, "Main menu", 22, TextAlignmentOptions.Center);
+        AnchorBottom(panel.menuButton.transform, 0, 46);
+        panel.closeButton = UIButton(canvas.transform, "Close", new Vector2(136, 52), Vector2.zero, "Close", 22, TextAlignmentOptions.Center);
+        AnchorBottom(panel.closeButton.transform, 146, 46);
         AddCanvasInteraction(canvas.gameObject);
+        canvas.gameObject.SetActive(false);
         return phone;
     }
 
-    // Our Blender phone, picked up like a part, lying screen up on the front right of the mat.
-    static GameObject BuildPhoneObject(Transform root, out float screenTop)
-    {
-        var go = new GameObject("Phone");
-        go.transform.SetParent(root, false);
-        var model = InstantiateModel("Phone", go.transform);
-        var own = LocalBounds(go.transform, model);
-        screenTop = own.max.y;
-        var collider = go.AddComponent<BoxCollider>();
-        collider.center = own.center;
-        collider.size = own.size;
-        collider.sharedMaterial = PartPhysics();
-        QuickActionsAPI.AddGrabInteraction(go);
-        var body = go.GetComponent<Rigidbody>();
-        body.isKinematic = false;
-        body.useGravity = true;
-        body.mass = 0.2f;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
-        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        var grabSettings = new SerializedObject(go.GetComponent<Grabbable>());
-        grabSettings.FindProperty("_kinematicWhileSelected").boolValue = true;
-        grabSettings.FindProperty("_throwWhenUnselected").boolValue = true;
-        grabSettings.FindProperty("_forceKinematicDisabled").boolValue = true;
-        grabSettings.ApplyModifiedPropertiesWithoutUndo();
-        int partLayer = LayerMask.NameToLayer(PCBuildController.PartLayer);
-        if (partLayer >= 0)
-            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = partLayer;
-        go.AddComponent<CarryPhone>();
-        go.transform.localPosition = new Vector3(0.33f, MatTop + 0.0005f - own.min.y, -0.1f);
-        go.transform.localRotation = Quaternion.Euler(0, -15, 0);
-        return go;
-    }
-
-    // A full-screen page above the tab bar.
-    static RectTransform Page(Transform screen, string name, float bottom)
+    // A page filling the panel between `top` and `bottom` units from its edges.
+    static RectTransform Page(Transform screen, string name, float bottom, float top)
     {
         var go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(screen, false);
         var rect = (RectTransform)go.transform;
         Stretch(rect, 0);
         rect.offsetMin = new Vector2(0, bottom);
+        rect.offsetMax = new Vector2(0, -top);
         return rect;
     }
 
@@ -722,11 +685,13 @@ public static partial class PCBenchSetup
         rect.offsetMax = new Vector2(-inset, -top);
     }
 
-    static void AnchorTopRight(Transform t, float right, float top)
+    // Hangs from the top edge, `x` from the centre, its top `top` units down.
+    static void AnchorTopCentre(Transform t, float x, float top)
     {
         var rect = (RectTransform)t;
-        rect.anchorMin = rect.anchorMax = new Vector2(1, 1);
-        rect.anchoredPosition = new Vector2(-right, -top);
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1);
+        rect.pivot = new Vector2(0.5f, 1);
+        rect.anchoredPosition = new Vector2(x, -top);
     }
 
     static void AnchorBottom(Transform t, float x, float y)
@@ -748,10 +713,8 @@ public static partial class PCBenchSetup
         var items = new List<PCPart>();
         foreach (var stage in stages) items.AddRange(stage.parts);
         foreach (var stage in stages) if (stage.tools != null) items.AddRange(stage.tools);
-        foreach (var stage in stages)
-            if (stage.phone != null) stage.phone.GetComponent<PhoneApps>().items = items.ToArray();
-        var phone = stages[0].phone.GetComponentInParent<CarryPhone>();
-        if (phone != null) phone.restAreas = System.Array.ConvertAll(stages, stage => stage.transform);
+        var guide = stages[0].phone.GetComponent<GuidePanel>();
+        guide.items = items.ToArray();
 
         var go = new GameObject("Start Menu");
         go.transform.SetParent(root, false);
@@ -786,6 +749,9 @@ public static partial class PCBenchSetup
         AddCanvasInteraction(canvas.gameObject);
         session.menu = menu;
         menu.settings = BuildSettingsPanel(root, menu);
+        menu.settings.guide = guide;
+        foreach (var stage in stages) if (stage.inventory != null) stage.inventory.settings = menu.settings;
+        guide.settings = menu.settings;
         BuildTapping(root, stages);
     }
 
@@ -832,28 +798,30 @@ public static partial class PCBenchSetup
         return target;
     }
 
-    // The settings panel: opens in front of the player (left Menu button, or Settings on the start menu).
+    // The settings panel: opens in front of the player (left Menu button, or Settings on the start
+    // menu). Guide at the top swaps it for the guide panel.
     static SettingsPanel BuildSettingsPanel(Transform root, StartMenu menu)
     {
         var go = new GameObject("Settings Panel");
         go.transform.SetParent(root, false);
         go.transform.localPosition = new Vector3(0, 0.45f, -0.3f);
-        var canvas = WorldCanvas(go.transform, "Canvas", new Vector2(460, 700), 0.0009f);
+        var canvas = WorldCanvas(go.transform, "Canvas", new Vector2(460, 760), 0.0009f);
         Panel(canvas.transform, "Background", new Color(0.03f, 0.05f, 0.07f, 0.92f));
         var panel = go.AddComponent<SettingsPanel>();
         panel.content = canvas.gameObject;
         panel.menu = menu;
         AnchorTop(Text(canvas.transform, "Title", "<b>SETTINGS</b>", 34, TextAlignmentOptions.Center, 0).transform, 18, 44, 0);
-        AnchorTop(Text(canvas.transform, "Master Label", "Master volume", 22, TextAlignmentOptions.Left, 0).transform, 76, 28, 30);
-        panel.masterSlider = SettingsSlider(canvas.transform, "Master Volume", 108);
-        AnchorTop(Text(canvas.transform, "Effects Label", "Effects volume", 22, TextAlignmentOptions.Left, 0).transform, 150, 28, 30);
-        panel.effectsSlider = SettingsSlider(canvas.transform, "Effects Volume", 182);
+        panel.guideButton = MenuButton(canvas.transform, "Guide", "Guide", 72);
+        AnchorTop(Text(canvas.transform, "Master Label", "Master volume", 22, TextAlignmentOptions.Left, 0).transform, 142, 28, 30);
+        panel.masterSlider = SettingsSlider(canvas.transform, "Master Volume", 174);
+        AnchorTop(Text(canvas.transform, "Effects Label", "Effects volume", 22, TextAlignmentOptions.Left, 0).transform, 216, 28, 30);
+        panel.effectsSlider = SettingsSlider(canvas.transform, "Effects Volume", 248);
         TMP_Text label;
-        panel.hintsButton = SettingButton(canvas.transform, "Hints", 236, out label); panel.hintsLabel = label;
-        panel.turnButton = SettingButton(canvas.transform, "Turning", 300, out label); panel.turnLabel = label;
-        panel.angleButton = SettingButton(canvas.transform, "Snap Angle", 364, out label); panel.angleLabel = label;
-        panel.comfortButton = SettingButton(canvas.transform, "Comfort", 428, out label); panel.comfortLabel = label;
-        panel.graphicsButton = SettingButton(canvas.transform, "Graphics", 492, out label); panel.graphicsLabel = label;
+        panel.hintsButton = SettingButton(canvas.transform, "Hints", 302, out label); panel.hintsLabel = label;
+        panel.turnButton = SettingButton(canvas.transform, "Turning", 366, out label); panel.turnLabel = label;
+        panel.angleButton = SettingButton(canvas.transform, "Snap Angle", 430, out label); panel.angleLabel = label;
+        panel.comfortButton = SettingButton(canvas.transform, "Comfort", 494, out label); panel.comfortLabel = label;
+        panel.graphicsButton = SettingButton(canvas.transform, "Graphics", 558, out label); panel.graphicsLabel = label;
         panel.menuButton = UIButton(canvas.transform, "Main Menu", new Vector2(190, 52), Vector2.zero, "Main menu", 22, TextAlignmentOptions.Center);
         AnchorBottom(panel.menuButton.transform, -105, 46);
         panel.closeButton = UIButton(canvas.transform, "Close", new Vector2(190, 52), Vector2.zero, "Close", 22, TextAlignmentOptions.Center);

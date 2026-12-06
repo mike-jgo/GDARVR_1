@@ -24,7 +24,7 @@ public class PCPart : MonoBehaviour
     [TextArea] public string specs;
     [TextArea] public string functions;
     [TextArea] public string connections;
-    [Tooltip("Shown on the phone when this is the next part to install.")]
+    [Tooltip("Shown on the guide when this is the next part to install.")]
     [TextArea] public string guideHint;
     public Texture2D preview;
 

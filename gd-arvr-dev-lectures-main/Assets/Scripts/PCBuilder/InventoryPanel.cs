@@ -5,7 +5,7 @@ using UnityEngine.UI;
 // Inventory checklist. One row per part, ticked off when the part is installed (and screwed down,
 // if it has screws), then a row per step of the stage that is not a part (power on, OS install).
 // Tools get a row without a box. Poking or pointing at a part's row shows that part's information
-// and highlights it on the bench.
+// and highlights it on the bench. Menu opens the settings panel (like the left Menu button).
 public class InventoryPanel : MonoBehaviour
 {
     public PCBuildController controller;
@@ -15,7 +15,8 @@ public class InventoryPanel : MonoBehaviour
     public TMP_Text footer;
     [Tooltip("The challenge clock, set by GameSession.")]
     public TMP_Text timer;
-    public Button resetButton;
+    public Button resetButton, menuButton;
+    public SettingsPanel settings;
     [Tooltip("Shares its spot with other stages' lists: shown only while its stage is the current one (the first of them before that).")]
     public bool sharesSpot;
 
@@ -29,6 +30,7 @@ public class InventoryPanel : MonoBehaviour
             rows[i].onClick.AddListener(() => controller.ShowPart(parts[index], true));
         }
         if (resetButton != null) resetButton.onClick.AddListener(() => controller.ResetBuild());
+        if (menuButton != null) menuButton.onClick.AddListener(() => settings.Toggle());
     }
 
     public void Refresh()

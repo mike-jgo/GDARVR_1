@@ -3,8 +3,8 @@ using UnityEngine.Events;
 
 // Runs one stage of the build (Stage 1 the motherboard, Stage 2 the case, Stage 3 cables and
 // power-on, Stage 4 the operating system): shows part info, the
-// fits / wrong-slot / problem hints, the inventory checklist and the phone guide, and plays a
-// sound for each event. The parts array is in the suggested build order; the phone (one, shared by
+// fits / wrong-slot / problem hints, the inventory checklist and the guide, and plays a
+// sound for each event. The parts array is in the suggested build order; the guide (one, shared by
 // the stages, showing the first stage not done yet) points at the
 // first part that is not in yet, or not screwed down yet. A later stage waits for the one before.
 [DefaultExecutionOrder(1001)]
@@ -309,7 +309,7 @@ public class PCBuildController : MonoBehaviour
             if (stage.inventory != null) stage.inventory.UpdateVisibility();
     }
 
-    // The phone shows the first stage that is not done, or the last one once all are.
+    // The guide shows the first stage that is not done, or the last one once all are.
     private bool ShowsOnPhone(bool thisComplete)
     {
         var stage = this;
@@ -322,7 +322,7 @@ public class PCBuildController : MonoBehaviour
         return false;
     }
 
-    // The phone's goal for the next part: the full guide with hints on, a short line without.
+    // The guide's goal for the next part: the full guide with hints on, a short line without.
     private string NextStep(PCPart next)
     {
         if (GameSession.Mode == GameMode.Leisure) return leisureMessage;

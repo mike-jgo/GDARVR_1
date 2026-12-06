@@ -115,7 +115,7 @@ public class GameSession : MonoBehaviour
         foreach (var stage in stages) stage.RefreshProgress();
     }
 
-    // Back to the start menu from the phone: the clock stops and the parts stay put until a mode
+    // Back to the start menu (Main menu on the settings or guide panel): the clock stops and the parts stay put until a mode
     // is picked again (which resets the build).
     public void OpenMenu()
     {
