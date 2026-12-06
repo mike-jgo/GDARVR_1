@@ -293,11 +293,18 @@ public static partial class PCBenchSetup
         Add("Objects/Flashlight", "Flashlight", "Lights up the inside of a dark case.");
         Add("Objects/Coaster", "Coaster", "Keep drinks off the bench.");
         Add("Objects/Mug", "Mug", "Keep drinks away from open PCs.");
+        var caseTableObject = room.Find("Furniture/Table2 (1)");
+        Bounds? caseTable = caseTableObject != null ? RendererBounds(caseTableObject.gameObject) : (Bounds?)null;
         foreach (Transform t in room.Find("Objects"))
             if (t.name.StartsWith("PC Monitor")) AddFlavor(t.gameObject, "Office monitor", "Same model as the one on the case table.");
         foreach (Transform t in pcRoom)
         {
-            if (t.name == "Window") AddFlavor(t.gameObject, "Window", "The street outside.");
+            if (t.name == "Window")
+            {
+                // Not the one behind the case table: hands reach past it for the tool shelf.
+                if (caseTable.HasValue && t.position.z > caseTable.Value.min.z && t.position.z < caseTable.Value.max.z) continue;
+                AddFlavor(t.gameObject, "Window", "The street outside.");
+            }
             else if (t.name == "Door") AddFlavor(t.gameObject, "Door", "Finish the build first.");
             else if (t.name == "Server Cabinet") AddFlavor(t.gameObject, "Server cabinet", "A rack for servers and network gear.");
             else if (t.name == "Office Chair") AddFlavor(t.gameObject, "Office chair", "Grab it to move it.");

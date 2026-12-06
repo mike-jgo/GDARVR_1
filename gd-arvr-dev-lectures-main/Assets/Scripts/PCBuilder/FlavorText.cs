@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Oculus.Interaction;
 using UnityEngine;
 
 // A line about a piece of furniture, shown on the FlavorPanel when the player touches it with a
@@ -10,6 +11,13 @@ public class FlavorText : MonoBehaviour
     public string title;
     [TextArea] public string text;
     public Bounds localBounds;
+
+    private Grabbable grabbable;
+
+    // Being carried (a chair): touching it then is part of the grab.
+    public bool IsHeld => grabbable != null && grabbable.GrabPoints.Count > 0;
+
+    private void Awake() => grabbable = GetComponent<Grabbable>();
 
     private void OnEnable() => All.Add(this);
     private void OnDisable() => All.Remove(this);

@@ -361,8 +361,13 @@ public static partial class PCBenchSetup
         screenOn.EnableKeyword("_EMISSION");
         screenOn.SetColor("_EmissionColor", new Color(0f, 0.3f, 0.75f));
         screenOn.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-        foreach (Transform t in objects.transform)
-            if (t.name.StartsWith(RoomMonitorPrefix)) Undo.DestroyObjectImmediate(t.gameObject);
+        // Backwards: destroying a child while walking forwards skipped the next one, so a copy
+        // of a monitor survived every rebuild.
+        for (int i = objects.transform.childCount - 1; i >= 0; i--)
+        {
+            var old = objects.transform.GetChild(i);
+            if (old.name.StartsWith(RoomMonitorPrefix)) Undo.DestroyObjectImmediate(old.gameObject);
+        }
         foreach (Transform t in objects.transform)
         {
             if (!t.name.StartsWith("Display")) continue;

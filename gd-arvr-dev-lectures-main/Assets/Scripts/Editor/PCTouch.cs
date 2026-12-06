@@ -28,7 +28,8 @@ public static partial class PCBenchSetup
             {
                 var info = stage.infoPanel;
                 var visible = info.content.transform.Find("Panel") as RectTransform;
-                GrabBar(info.transform, info.content.transform, visible != null ? visible : (RectTransform)info.content.transform, null);
+                // The info panels stand low on the desks, so their bar goes on top, away from the parts.
+                GrabBar(info.transform, info.content.transform, visible != null ? visible : (RectTransform)info.content.transform, null, true);
             }
 
         // Inventories: the case table's lists share one spot, so dragging one takes the others along.
@@ -46,15 +47,15 @@ public static partial class PCBenchSetup
         }
     }
 
-    // A bar under the panel's visible rect. Grabbing it (hand, grip, or ray + trigger) moves `panel`.
-    // It sits under `content`, so it hides with the panel. On the Room Bounds layer, so the player
-    // does not bump into it and parts pass through it.
-    static void GrabBar(Transform panel, Transform content, RectTransform visible, Transform[] followers)
+    // A bar under the panel's visible rect (or over it, `onTop`). Grabbing it (hand, grip, or ray +
+    // trigger) moves `panel`. It sits under `content`, so it hides with the panel. On the Room Bounds
+    // layer, so the player does not bump into it and parts pass through it.
+    static void GrabBar(Transform panel, Transform content, RectTransform visible, Transform[] followers, bool onTop = false)
     {
         var corners = new Vector3[4];
         visible.GetWorldCorners(corners);   // bottom left, top left, top right, bottom right
-        Vector3 bottom = (corners[0] + corners[3]) / 2;
-        Vector3 down = (corners[0] - corners[1]).normalized;
+        Vector3 bottom = onTop ? (corners[1] + corners[2]) / 2 : (corners[0] + corners[3]) / 2;
+        Vector3 down = (onTop ? corners[1] - corners[0] : corners[0] - corners[1]).normalized;
         float width = Vector3.Distance(corners[0], corners[3]);
         float s = WorldScale;
 
@@ -109,8 +110,8 @@ public static partial class PCBenchSetup
         canvas.gameObject.SetActive(false);
     }
 
-    // Lets the furniture's line be shown when the player touches it. The touch area is the
-    // object's renderers' box in its own space.
+    // Lets the furniture's line be shown when the player touches it. The touch area is the box
+    // round its meshes in its own space.
     static void AddFlavor(GameObject go, string title, string text)
     {
         if (go == null) return;
@@ -118,7 +119,29 @@ public static partial class PCBenchSetup
         if (flavor == null) flavor = go.AddComponent<FlavorText>();
         flavor.title = title;
         flavor.text = text;
-        flavor.localBounds = LocalBounds(go.transform, go);
+        flavor.localBounds = MeshBounds(go.transform, go);
         EditorUtility.SetDirty(flavor);
+    }
+
+    // The box round go's meshes in `space`, from the meshes' own boxes: tighter than the renderers'
+    // world boxes, which grow when a mesh is turned (a monitor at an angle reached the mat).
+    static Bounds MeshBounds(Transform space, GameObject go)
+    {
+        bool any = false;
+        var b = new Bounds();
+        foreach (var r in go.GetComponentsInChildren<Renderer>())
+        {
+            var filter = r.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null) continue;
+            var m = filter.sharedMesh.bounds;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = m.center + Vector3.Scale(m.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                var p = space.InverseTransformPoint(r.transform.TransformPoint(corner));
+                if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                else b.Encapsulate(p);
+            }
+        }
+        return any ? b : LocalBounds(space, go);
     }
 }

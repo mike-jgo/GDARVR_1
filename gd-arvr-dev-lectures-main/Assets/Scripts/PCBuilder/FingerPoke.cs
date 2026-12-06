@@ -5,6 +5,7 @@ using UnityEngine;
 // Touching a part with a fingertip (hand or controller poke point) shows its info, like pointing
 // at it with the ray; touching furniture that has a FlavorText shows its line on the FlavorPanel.
 // Only the moment of touching counts, and each object waits `repeatSeconds` before it reacts again.
+// Nothing reacts while a part is held, nor a chair while it is being moved.
 public class FingerPoke : MonoBehaviour
 {
     [Tooltip("Radius of the fingertip, in world units (the room is 6x real size).")]
@@ -26,12 +27,15 @@ public class FingerPoke : MonoBehaviour
 
     private void LateUpdate()
     {
+        // While a part is held its fingers press it against the board, which is not a poke.
+        bool holding = false;
+        foreach (var part in PCPart.All) if (part.IsHeld) { holding = true; break; }
         foreach (var poker in pokers)
         {
             if (poker == null) continue;
             if (!touching.TryGetValue(poker, out var was)) touching[poker] = was = new HashSet<Object>();
             var now = new HashSet<Object>();
-            if (poker.isActiveAndEnabled) Touched(poker.Origin, now);
+            if (poker.isActiveAndEnabled && !holding) Touched(poker.Origin, now);
             foreach (var thing in now)
                 if (!was.Contains(thing)) Poke(thing, poker.Origin);
             touching[poker] = now;
@@ -47,7 +51,7 @@ public class FingerPoke : MonoBehaviour
             if (part != null && part.enabled && !part.IsHeld && !part.IsFlying) into.Add(part);
         }
         foreach (var flavor in FlavorText.All)
-            if (flavor.Contains(point, touchRadius)) into.Add(flavor);
+            if (flavor.Contains(point, touchRadius) && !flavor.IsHeld) into.Add(flavor);
     }
 
     private void Poke(Object thing, Vector3 point)
