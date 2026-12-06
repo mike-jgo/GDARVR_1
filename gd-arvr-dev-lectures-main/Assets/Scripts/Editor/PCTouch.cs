@@ -72,11 +72,14 @@ public static partial class PCBenchSetup
         int bounds = LayerMask.NameToLayer(PCBuildController.RoomBoundsLayer);
         if (bounds >= 0) bar.layer = bounds;
         var collider = bar.GetComponent<BoxCollider>();
+        // A larger invisible target leaves the visible bar slim and clears the panel edge.
+        collider.size = new Vector3(1, 0.04f * s / size.y, 0.04f * s / size.z);
 
         QuickActionsAPI.AddGrabInteraction(bar);
         var body = bar.GetComponent<Rigidbody>();
         body.isKinematic = true;
         body.useGravity = false;
+        body.interpolation = RigidbodyInterpolation.None;
         var grabbable = bar.GetComponent<Grabbable>();
         var grabSettings = new SerializedObject(grabbable);
         grabSettings.FindProperty("_targetTransform").objectReferenceValue = panel;
@@ -92,6 +95,9 @@ public static partial class PCBenchSetup
         var handle = bar.AddComponent<PanelHandle>();
         handle.panel = panel;
         handle.followers = followers;
+        grabbable.InjectOptionalOneGrabTransformer(handle);
+        grabbable.InjectOptionalTwoGrabTransformer(handle);
+        grabbable.MaxGrabPoints = 1;
     }
 
     static void BuildFlavorPanel(Transform root)

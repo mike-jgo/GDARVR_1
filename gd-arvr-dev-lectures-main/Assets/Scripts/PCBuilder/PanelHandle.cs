@@ -1,11 +1,10 @@
 using Oculus.Interaction;
 using UnityEngine;
 
-// The grab bar under a floating panel: grab it (hand, grip or ray + trigger) to drag the panel and
-// turn it. The panel stays upright. `followers` (panels that share its spot, like the case table's
-// checklists) keep their place relative to it. `PlacedByPlayer` is set once the player has moved it.
+// One solver owns the pose: follow the held point, stay upright and face the player.
+// Applying the grab offset after rotation keeps wrist tilt from pulling the handle away.
 [DefaultExecutionOrder(1000)]
-public class PanelHandle : MonoBehaviour
+public class PanelHandle : MonoBehaviour, ITransformer
 {
     [Tooltip("The panel this bar moves (the Grabbable's target).")]
     public Transform panel;
@@ -13,52 +12,66 @@ public class PanelHandle : MonoBehaviour
 
     public bool PlacedByPlayer { get; set; }
 
-    private Grabbable grabbable;
-    private bool wasHeld;
+    private IGrabbable grabbable;
+    private Transform head;
+    private bool held;
+    private Vector3 localGrab, targetPoint, followedPoint;
     private Vector3[] followerPositions;
     private Quaternion[] followerRotations;
-    private Vector3 restPosition;
-    private Quaternion restRotation = Quaternion.identity;
 
-    private void Awake() => grabbable = GetComponent<Grabbable>();
-
-    private void OnEnable()
+    private void Awake()
     {
-        if (panel == null) return;
-        restPosition = panel.position;
-        restRotation = panel.rotation;
+        var grab = GetComponent<Grabbable>();
+        grab.InjectOptionalOneGrabTransformer(this);
+        grab.InjectOptionalTwoGrabTransformer(this);
+        grab.MaxGrabPoints = 1;
+        var body = GetComponent<Rigidbody>();
+        body.interpolation = RigidbodyInterpolation.None;
+        body.isKinematic = true;
+        body.useGravity = false;
     }
+
+    public void Initialize(IGrabbable target) => grabbable = target;
+
+    public void BeginTransform()
+    {
+        held = true;
+        targetPoint = followedPoint = grabbable.GrabPoints[0].position;
+        localGrab = panel.InverseTransformPoint(targetPoint);
+        var rig = FindAnyObjectByType<OVRCameraRig>();
+        head = rig != null ? rig.centerEyeAnchor : Camera.main != null ? Camera.main.transform : null;
+        int count = followers != null ? followers.Length : 0;
+        followerPositions = new Vector3[count];
+        followerRotations = new Quaternion[count];
+        for (int i = 0; i < count; i++)
+        {
+            followerPositions[i] = Quaternion.Inverse(panel.rotation) * (followers[i].position - panel.position);
+            followerRotations[i] = Quaternion.Inverse(panel.rotation) * followers[i].rotation;
+        }
+    }
+
+    public void UpdateTransform() => targetPoint = grabbable.GrabPoints[0].position;
+
+    public void EndTransform()
+    {
+        if (held) PlacedByPlayer = true;
+        held = false; // Keep the last displayed pose, without a release-frame jump.
+    }
+
+    private void OnDisable() => EndTransform();
 
     private void LateUpdate()
     {
-        bool held = grabbable != null && grabbable.GrabPoints.Count > 0;
-        if (held && !wasHeld && followers != null)
-        {
-            followerPositions = new Vector3[followers.Length];
-            followerRotations = new Quaternion[followers.Length];
-            // Relative to where the panel was before the grab: it may already have moved this frame.
-            var before = Matrix4x4.TRS(restPosition, restRotation, Vector3.one).inverse;
-            for (int i = 0; i < followers.Length; i++)
-            {
-                followerPositions[i] = before.MultiplyPoint3x4(followers[i].position);
-                followerRotations[i] = Quaternion.Inverse(restRotation) * followers[i].rotation;
-            }
-        }
-        // Also on the release frame: the release itself can still turn the panel.
-        if ((held || wasHeld) && panel != null)
-        {
-            Vector3 forward = Vector3.ProjectOnPlane(panel.forward, Vector3.up);
-            if (forward.sqrMagnitude > 0.0001f) panel.rotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
-            if (followerPositions != null && followerPositions.Length == followers.Length)
-                for (int i = 0; i < followers.Length; i++)
-                    followers[i].SetPositionAndRotation(panel.position + panel.rotation * followerPositions[i], panel.rotation * followerRotations[i]);
-        }
-        else if (panel != null)
-        {
-            restPosition = panel.position;
-            restRotation = panel.rotation;
-        }
-        if (wasHeld && !held) PlacedByPlayer = true;
-        wasHeld = held;
+        if (!held) return;
+        followedPoint = Vector3.Lerp(followedPoint, targetPoint, 1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.025f));
+        Vector3 center = followedPoint - panel.TransformVector(localGrab);
+        Vector3 forward = head != null ? center - head.position : panel.forward;
+        forward.y = 0;
+        if (forward.sqrMagnitude > 0.0001f)
+            panel.rotation = Quaternion.Slerp(panel.rotation, Quaternion.LookRotation(forward, Vector3.up),
+                1f - Mathf.Exp(-Time.unscaledDeltaTime / 0.05f));
+        panel.position += followedPoint - panel.TransformPoint(localGrab);
+        for (int i = 0; i < followerPositions.Length; i++)
+            followers[i].SetPositionAndRotation(panel.position + panel.rotation * followerPositions[i], panel.rotation * followerRotations[i]);
     }
 }

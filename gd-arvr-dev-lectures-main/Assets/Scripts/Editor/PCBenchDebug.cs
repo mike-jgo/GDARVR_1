@@ -289,6 +289,49 @@ public static class PCBenchDebug
         finally { UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(scene); }
     }
 
+    [MenuItem("VR PC Builder/Debug/Check Bench Clearance")]
+    public static void CheckBenchClearance()
+    {
+        var root = GameObject.Find("PC Build Bench");
+        if (root == null) throw new System.Exception("Open the workshop scene first.");
+        const float tolerance = 0.003f; // Half a real millimetre at the room's scale.
+        int mats = 0, parts = 0;
+        foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>())
+            if (renderer.name == "Work Mat" && DeskTopAt(renderer.bounds.center, out float top))
+            {
+                if (Mathf.Abs(renderer.bounds.min.y - top) > tolerance)
+                    throw new System.Exception($"{renderer.transform.parent.name}: mat is not on its tabletop.");
+                mats++;
+            }
+        if (mats != 2) throw new System.Exception("Expected two work mats supported by tables.");
+        foreach (var part in root.GetComponentsInChildren<PCPart>())
+        {
+            if (part.IsInstalled) continue;
+            foreach (var renderer in part.GetComponentsInChildren<MeshRenderer>())
+            {
+                if (!renderer.enabled || renderer.GetComponentInParent<PCPart>() != part) continue;
+                if (DeskTopAt(renderer.bounds.center, out float top) && renderer.bounds.min.y < top - tolerance)
+                    throw new System.Exception($"{part.partName}: visual mesh is below the tabletop.");
+            }
+            parts++;
+        }
+        Debug.Log($"PC_BENCH_CLEARANCE_CHECKS_OK: {mats} mats on tabletops; {parts} loose parts clear of tables.");
+    }
+
+    static bool DeskTopAt(Vector3 point, out float top)
+    {
+        foreach (Transform desk in GameObject.Find("ROOM/Furniture").transform)
+        {
+            if (!desk.name.StartsWith("Table") && !desk.name.StartsWith("Desk")) continue;
+            var bounds = PCBenchSetup.DesktopBounds(desk.gameObject);
+            if (point.x < bounds.min.x || point.x > bounds.max.x || point.z < bounds.min.z || point.z > bounds.max.z) continue;
+            top = bounds.max.y;
+            return true;
+        }
+        top = 0;
+        return false;
+    }
+
     public static void CheckPartInteractions()
     {
         CheckSnapRules();

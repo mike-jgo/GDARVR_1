@@ -954,6 +954,126 @@ def build_ram_spreader_ddr5():
     build_ram_spreader("RAM Spreader DDR5", (0.82,0.83,0.85), False)
 
 
+def build_motherboard_detail():
+    """Mesh replacements for the team's existing anchors; normalized cubes/cylinders keep their bounds.
+    Surface Components uses real metres, converted to the team's board units by the Unity builder.
+    """
+    import random
+    clear_coll("Motherboard Detail"); c = coll("Motherboard Detail")
+    pcb = mat("MB PCB", (0.08, 0.12, 0.1), rough=0.7)
+    edge = mat("MB Edge", (0.12, 0.16, 0.11), rough=0.8)
+    plastic = mat("MB Plastic", (0.035, 0.04, 0.045), rough=0.5)
+    recess = mat("MB Recess", (0.008, 0.01, 0.012), rough=0.9)
+    blue = mat("MB Blue", (0.08, 0.2, 0.3), rough=0.5)
+    silver = mat("MB Silver", (0.62, 0.65, 0.66), metal=0.85, rough=0.3)
+    gold = mat("MB Gold", (0.76, 0.58, 0.25), metal=0.8, rough=0.35)
+    models = []
+
+    def finish(name, pieces, cylinder=False):
+        o = join(name, pieces, c)
+        if name == "PCB":
+            o.data.materials.append(edge)
+            uv = o.data.uv_layers.new(name="UVMap")
+            for face in o.data.polygons:
+                face.material_index = 0 if abs(face.normal.z) > 0.9 else 1
+                for loop in face.loop_indices:
+                    v = o.data.vertices[o.data.loops[loop].vertex_index].co
+                    uv.data[loop].uv = (v.x / 0.2 + 0.5, v.y / 0.3 + 0.5)
+        lo = Vector([min(v.co[k] for v in o.data.vertices) for k in range(3)])
+        hi = Vector([max(v.co[k] for v in o.data.vertices) for k in range(3)])
+        for v in o.data.vertices:
+            v.co = Vector([(v.co[k] - (lo[k]+hi[k])/2) / (hi[k]-lo[k]) for k in range(3)])
+            if cylinder: v.co.z *= 2
+        # Match direct Unity mesh use, compensating the FBX export's usual 180-degree turn.
+        o.data.transform(Matrix.Rotation(math.pi, 4, "Z"))
+        models.append(o)
+
+    board = box("Board", (0, 0, 0), (0.2, 0.3, 0.015), pcb, c)
+    bevel(board, 0.0006)
+    finish("PCB", [board])
+
+    socket = [box("Socket floor", (0, 0, -0.0035), (0.037, 0.045, 0.00425), recess, c)]
+    socket += [box("Socket rim", (x, 0, 0.001), (0.003, 0.045, 0.00925), plastic, c) for x in (-0.017, 0.017)]
+    socket += [box("Socket rim", (0, y, 0.001), (0.031, 0.003, 0.00925), plastic, c) for y in (-0.021, 0.021)]
+    socket += [box("Socket insert", (0,0,0.0005), (0.03,0.038,0.001),recess,c)]
+    socket += [boxes("Socket contacts", [((x*0.002, y*0.002, 0.0012), (0.00055, 0.00055, 0.0003)) for x in range(-7, 8) for y in range(-8, 9)], gold, c)]
+    finish("CPU Socket", socket)
+    bracket = box("Bracket", (0,0,0), (0.05,0.015,0.0085), plastic, c); bevel(bracket, 0.0006)
+    finish("CPU Bracket", [bracket] + [cyl("Mount screw", (x,0,0.004), 0.0022, 0.0005, silver, c, seg=16) for x in (-0.019,0.019)])
+    fins = [box("Plate", (0,0,-0.0033), (0.015,0.085,0.0019), silver,c)]
+    fins += [box("VRM fin", (-0.0063+i*0.0021,0,0.0008), (0.0013,0.083,0.0069), silver,c) for i in range(7)]
+    finish("VRM Heatsink", fins)
+
+    def slot(name, width, length, long_x=False):
+        pieces = [box("Slot floor", (0,0,-0.0033), (width,length,0.0019), plastic,c)]
+        pieces += [box("Slot wall", (x,0,0.001), (width*0.17,length,0.0065), plastic,c) for x in (-width*0.415,width*0.415)]
+        pieces += [box("Latch", (0,y,0), (width,length*0.035,0.0085),blue,c) for y in (-length*0.4825,length*0.4825)]
+        pieces += [box("Contacts", (x,0,0.0022), (0.0003,length*0.9,0.0012), gold,c) for x in (-width*0.30,width*0.30)]
+        pieces += [box("Key", (0,length*0.14,0), (width*0.6,0.001,0.006), plastic,c)]
+        if long_x:
+            for o in pieces:
+                o.location = Matrix.Rotation(math.pi/2, 3, "Z") @ o.location
+                o.rotation_euler.z = math.pi/2
+        finish(name, pieces)
+    slot("DIMM Slot",0.0115,0.115)
+    slot("PCIe Slot",0.015,0.115,True)
+
+    def header(name, width, length, rows):
+        pieces = [box("Header floor", (0,0,-0.005), (width,length,0.0025),plastic,c)]
+        pieces += [box("Header wall", (x,0,0), (0.001,length,0.0125),plastic,c) for x in (-(width-0.001)/2,(width-0.001)/2)]
+        pieces += [box("Header divider", (0,-length/2+i*length/rows,0), (width,0.0007,0.0125),plastic,c) for i in range(rows+1)]
+        pieces += [box("Header spine", (0,0,0), (0.0007,length,0.0125),plastic,c)]
+        pieces += [boxes("Pin contacts", [((x,-length/2+(i+0.5)*length/rows,-0.002), (0.0007,0.0009,0.001)) for x in (-width/4,width/4) for i in range(rows)],gold,c)]
+        finish(name,pieces)
+    header("ATX Header",0.015,0.05,12)
+    header("Small Header",0.0085,0.015,5)
+    sata = box("SATA",(0,0,0),(0.0085,0.015,0.0125),plastic,c)
+    cut(sata,box("SATA cut",(0,-0.0065,0),(0.006,0.005,0.007),None,c)); bevel(sata,0.0003)
+    finish("SATA Header",[sata,box("SATA tongue",(0,-0.005,-0.001),(0.004,0.0005,0.0012),gold,c)])
+
+    for name, length, count in (("Rear USB",0.082,4),("Rear Network",0.1,5)):
+        shell = box("I/O shield",(0,0,0),(0.035,length,0.0185),silver,c)
+        ys = [(i-(count-1)/2)*0.017 for i in range(count)]
+        cut(shell,boxes("Port openings", [((-0.017,y,0),(0.006,0.012,0.008)) for y in ys],None,c))
+        bevel(shell,0.00035)
+        ports = [shell]
+        for y in ys:
+            ports += [box("Dark port",(-0.015,y,0),(0.001,0.012,0.008),recess,c),box("USB tongue",(-0.017,y,-0.001),(0.0005,0.009,0.0015),blue,c)]
+        finish(name,ports)
+    fins = [box("Chipset base",(0,0,-0.002),(0.045,0.045,0.0025),plastic,c)]
+    fins += [box("Chipset fin",(-0.02+i*0.005,0,0.001),(0.002,0.043,0.0045),silver,c) for i in range(9)]
+    finish("Chipset Heatsink",fins)
+    finish("Battery Holder",[cyl("Battery cradle",(0,0,0),0.01425,0.017,plastic,c,seg=40),torus("Retainer",(0,0,0.008),0.013,0.0012,silver,c,seg=40,rseg=6)],True)
+    finish("Battery Cell",[cyl("Coin cell",(0,0,0),0.0125,0.01,silver,c,seg=48),text("Cell label","CR2032\n  +",(0,0,0.0051),(0,0,0),0.003,plastic,c,extrude=0)],True)
+
+    # Small discrete components occupy clear areas, outside all existing sockets and mounts.
+    blocked = [(-0.085,0.0845,0.035,0.082),(-0.085,-0.015,0.035,0.1),
+               (0.006,0.0825,0.047,0.079),(-0.0315,0.08,0.023,0.095),
+               (0.058,0.0855,0.031,0.125),(0.089,0.0745,0.021,0.055),
+               (0.089,0.0275,0.015,0.02),(0.089,0.0067,0.015,0.02),
+               (0.089,-0.102,0.021,0.064),(0.0015,-0.0325,0.125,0.021),
+               (0,-0.105,0.0985,0.021),(-0.0125,-0.0801,0.06,0.021),
+               (0.045,-0.0696,0.055,0.055),(0.0015,-0.1313,0.125,0.021),
+               (-0.0315,0,0.037,0.037),(0.02,0.01,0.095,0.036),(-0.052,0.139,0.03,0.025)]
+    rng = random.Random(41)
+    small, placed = [], []
+    for i in range(450):
+        x,y = rng.uniform(-0.09,0.09),rng.uniform(-0.135,0.135)
+        if any(abs(x-a)<w/2+0.003 and abs(y-b)<d/2+0.003 for a,b,w,d in blocked): continue
+        if any(abs(x-a)<0.007 and abs(y-b)<0.004 for a,b in placed): continue
+        placed.append((x,y))
+        chip = box("SMD resistor",(x,y,0.0082),(0.0035,0.0018,0.0014),plastic,c)
+        small += [chip,boxes("Solder ends", [((x+dx,y,0.0082),(0.0007,0.0019,0.0014)) for dx in (-0.0015,0.0015)],silver,c)]
+        if len(small)>=90: break
+    for x,y in ((-0.057,0.045),(-0.057,0.061),(-0.057,0.077),(-0.057,0.093),(-0.057,0.109),(-0.077,-0.09),(-0.077,-0.111)):
+        small += [cyl("Capacitor",(x,y,0.0105),0.0027,0.006,plastic,c,seg=16),cyl("Cap top",(x,y,0.0135),0.0026,0.0003,silver,c,seg=16)]
+    for x in (-0.088,0.088):
+        for y in (-0.138,0.138):small.append(torus("Mount pad",(x,y,0.00765),0.0025,0.0003,gold,c,seg=24,rseg=6))
+    components = join("Surface Components",small,c)
+    components.data.transform(Matrix.Rotation(math.pi,4,"Z"))
+    parent_all("Motherboard Detail",models+[components],c)
+
+
 if __name__ == "__main__":
     for build in (build_case, build_psu, build_case_fan, build_thermal_paste, build_screwdriver, build_screw, build_cpu_cooler, build_gpu, build_gpu_large, build_ssd, build_phone, build_monitor, build_hdmi_plug,
                   build_atx_plug, build_eight_pin_plug, build_power_plug, build_eps_header, build_power_strip, build_usb_stick,

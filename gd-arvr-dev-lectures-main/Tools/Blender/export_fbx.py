@@ -20,7 +20,7 @@ parts = {"Case": "build_case", "PSU": "build_psu", "Case Fan": "build_case_fan",
          "Power Plug": "build_power_plug", "EPS Header": "build_eps_header", "Power Strip": "build_power_strip", "USB Stick": "build_usb_stick",
          "Office Chair": "build_office_chair", "Door": "build_door", "Window": "build_window",
          "Parts Rack": "build_parts_rack", "RAM Spreader DDR4": "build_ram_spreader_ddr4", "RAM Spreader DDR5": "build_ram_spreader_ddr5",
-         "Cleaning Cloth": "build_cleaning_cloth"}
+         "Cleaning Cloth": "build_cleaning_cloth", "Motherboard Detail": "build_motherboard_detail"}
 names = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else list(parts)
 for name in names:
     g[parts[name]]()

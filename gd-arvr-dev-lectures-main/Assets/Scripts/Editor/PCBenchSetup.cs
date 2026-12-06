@@ -179,7 +179,7 @@ public static partial class PCBenchSetup
     }
 
     // The desktop is the desk's flattest, widest mesh; its top is where the bench goes.
-    static Bounds DesktopBounds(GameObject desk)
+    internal static Bounds DesktopBounds(GameObject desk)
     {
         Bounds best = RendererBounds(desk);
         float bestScore = 0;

@@ -36,6 +36,7 @@ public static partial class PCBenchSetup
         board.transform.localPosition = new Vector3(0.17f, MatTop + 0.0075f, 0);
         board.transform.localRotation = Quaternion.identity;
         board.transform.localScale = Vector3.one * 0.1f;
+        ApplyMotherboardVisuals(board);
         var boardOutline = Find(board, "Cube");
         var ioPorts = new[] { Find(board, "Cube/BackPanel/Cube (1)"), Find(board, "Cube/BackPanel/Cube (2)") };
         // Sockets are set by the case bench; until Stage 1 is done the board cannot be picked up.
