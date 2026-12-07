@@ -15,10 +15,9 @@ public class PanelHandle : MonoBehaviour, ITransformer
     public Color hoverColor = new Color32(0xe2, 0xea, 0xe9, 0xff);
     public Color heldColor = new Color32(0x1a, 0xcc, 0xcc, 0xff);
     public float hoverScale = 1.15f;
-    [Tooltip("Fully shown when a hand or ray end is this close, in handle lengths.")]
-    public float showNear = 0.4f;
-    [Tooltip("Hidden beyond this distance, in handle lengths.")]
-    public float showFar = 1.2f;
+    // Fade distances in handle lengths (12 cm real): fully shown within about 2.5 cm, hidden beyond
+    // about 7 cm, so hands at rest beside a panel do not light its handles.
+    private const float showNear = 0.2f, showFar = 0.6f;
 
     public bool PlacedByPlayer { get; set; }
 
