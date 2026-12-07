@@ -25,12 +25,12 @@ public class GuidePanel : MonoBehaviour
     private int index;
     private PhoneGuide guideText;
     private GameMode lastMode;
-    private PanelHandle handle;
+    private PanelHandle[] handles;
 
     private void Awake()
     {
         guideText = GetComponent<PhoneGuide>();
-        handle = GetComponentInChildren<PanelHandle>(true);
+        handles = GetComponentsInChildren<PanelHandle>(true);
         guideTab.onClick.AddListener(() => ShowPage(guidePage));
         catalogueTab.onClick.AddListener(() => ShowPage(cataloguePage));
         previousButton.onClick.AddListener(() => Page(-1));
@@ -76,7 +76,7 @@ public class GuidePanel : MonoBehaviour
     // The player dragged it somewhere and is still within 1 m (real) of it.
     private bool KeepPlayerSpot()
     {
-        if (handle == null || !handle.PlacedByPlayer) return false;
+        if (!System.Array.Exists(handles, h => h.PlacedByPlayer)) return false;
         var rig = FindAnyObjectByType<OVRCameraRig>();
         if (rig == null) return false;
         float scale = transform.parent != null ? transform.parent.lossyScale.y : 1f;

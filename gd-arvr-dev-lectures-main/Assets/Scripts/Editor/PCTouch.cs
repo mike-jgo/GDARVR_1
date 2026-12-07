@@ -4,6 +4,7 @@ using Oculus.Interaction.Editor.QuickActions;
 using Oculus.Interaction.Surfaces;
 using TMPro;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 // The spec's touch interactions: fingertip poke on parts and furniture (FingerPoke, FlavorPanel),
@@ -28,8 +29,7 @@ public static partial class PCBenchSetup
             {
                 var info = stage.infoPanel;
                 var visible = info.content.transform.Find("Panel") as RectTransform;
-                // The info panels stand low on the desks, so their bar goes on top, away from the parts.
-                GrabBar(info.transform, info.content.transform, visible != null ? visible : (RectTransform)info.content.transform, null, true);
+                GrabBar(info.transform, info.content.transform, visible != null ? visible : (RectTransform)info.content.transform, null);
             }
 
         // Inventories: the case table's lists share one spot, so dragging one takes the others along.
@@ -47,33 +47,30 @@ public static partial class PCBenchSetup
         }
     }
 
-    // A bar under the panel's visible rect (or over it, `onTop`). Grabbing it (hand, grip, or ray +
-    // trigger) moves `panel`. It sits under `content`, so it hides with the panel. On the Room Bounds
-    // layer, so the player does not bump into it and parts pass through it.
-    static void GrabBar(Transform panel, Transform content, RectTransform visible, Transform[] followers, bool onTop = false)
+    // A Quest-style handle on each side of the panel's visible rect, hidden until a hand or ray comes
+    // near that side (PanelHandle). Grabbing one (hand, grip, or ray + trigger) moves `panel`. They sit
+    // under `content`, so they hide with the panel. On the Room Bounds layer, so the player does not
+    // bump into them and parts pass through them.
+    static void GrabBar(Transform panel, Transform content, RectTransform visible, Transform[] followers)
     {
-        var corners = new Vector3[4];
-        visible.GetWorldCorners(corners);   // bottom left, top left, top right, bottom right
-        Vector3 bottom = onTop ? (corners[1] + corners[2]) / 2 : (corners[0] + corners[3]) / 2;
-        Vector3 down = (onTop ? corners[1] - corners[0] : corners[0] - corners[1]).normalized;
-        float width = Vector3.Distance(corners[0], corners[3]);
-        float s = WorldScale;
+        var c = new Vector3[4];
+        visible.GetWorldCorners(c);   // bottom left, top left, top right, bottom right
+        Quaternion across = visible.rotation, upright = visible.rotation * Quaternion.Euler(0, 0, 90);
+        GrabBar(panel, content, followers, "Bottom", (c[0] + c[3]) / 2, (c[0] - c[1]).normalized, across);
+        GrabBar(panel, content, followers, "Top", (c[1] + c[2]) / 2, (c[1] - c[0]).normalized, across);
+        GrabBar(panel, content, followers, "Left", (c[0] + c[1]) / 2, (c[0] - c[3]).normalized, upright);
+        GrabBar(panel, content, followers, "Right", (c[2] + c[3]) / 2, (c[3] - c[0]).normalized, upright);
+    }
 
-        var bar = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        bar.name = "Grab Bar";
+    static void GrabBar(Transform panel, Transform content, Transform[] followers, string side, Vector3 edge, Vector3 outward, Quaternion rotation)
+    {
+        float s = WorldScale;
+        var bar = new GameObject("Grab Bar " + side, typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider));
         bar.transform.SetParent(content, false);
-        bar.transform.SetPositionAndRotation(bottom + down * 0.025f * s, visible.rotation);
-        Vector3 size = new Vector3(Mathf.Min(width * 0.4f, 0.16f * s), 0.012f * s, 0.012f * s);
-        Vector3 parentScale = content.lossyScale;
-        bar.transform.localScale = new Vector3(size.x / parentScale.x, size.y / parentScale.y, size.z / parentScale.z);
-        var renderer = bar.GetComponent<Renderer>();
-        renderer.sharedMaterial = Mat("Grab Bar", new Color(0.85f, 0.88f, 0.9f));
-        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        bar.transform.SetPositionAndRotation(edge + outward * 0.025f * s, rotation);
         int bounds = LayerMask.NameToLayer(PCBuildController.RoomBoundsLayer);
         if (bounds >= 0) bar.layer = bounds;
-        var collider = bar.GetComponent<BoxCollider>();
-        // A larger invisible target leaves the visible bar slim and clears the panel edge.
-        collider.size = new Vector3(1, 0.04f * s / size.y, 0.04f * s / size.z);
+        StyleGrabHandle(bar);
 
         QuickActionsAPI.AddGrabInteraction(bar);
         var body = bar.GetComponent<Rigidbody>();
@@ -87,7 +84,7 @@ public static partial class PCBenchSetup
         grabSettings.FindProperty("_throwWhenUnselected").boolValue = false;
         grabSettings.ApplyModifiedPropertiesWithoutUndo();
         var surface = bar.AddComponent<ColliderSurface>();
-        surface.InjectCollider(collider);
+        surface.InjectCollider(bar.GetComponent<BoxCollider>());
         var ray = bar.AddComponent<RayInteractable>();
         ray.InjectSurface(surface);
         ray.InjectOptionalPointableElement(grabbable);
@@ -98,6 +95,144 @@ public static partial class PCBenchSetup
         grabbable.InjectOptionalOneGrabTransformer(handle);
         grabbable.InjectOptionalTwoGrabTransformer(handle);
         grabbable.MaxGrabPoints = 1;
+        SetHandleColors(handle);
+    }
+
+    // Quest-style grabber: one flat-shaded pill, the same size under every panel (12 x 1.2 cm real).
+    const float HandleLength = 0.12f, HandleRadius = 0.006f;
+    const string HandleMeshPath = "Assets/Models/PCBuilder/Grab Handle.asset";
+
+    static void StyleGrabHandle(GameObject bar)
+    {
+        float s = WorldScale;
+        bar.GetComponent<MeshFilter>().sharedMesh = HandleMesh();
+        var renderer = bar.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = HandleMaterial();
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        // The mesh is in world units: undo the parent's scale.
+        Vector3 parentScale = bar.transform.parent.lossyScale;
+        bar.transform.localScale = new Vector3(1 / parentScale.x, 1 / parentScale.y, 1 / parentScale.z);
+        // A larger invisible target leaves the visible pill slim and clears the panel edge.
+        var collider = bar.GetComponent<BoxCollider>();
+        collider.center = Vector3.zero;
+        collider.size = new Vector3((HandleLength + 0.02f) * s, 0.04f * s, 0.04f * s);
+    }
+
+    static void SetHandleColors(PanelHandle handle)
+    {
+        handle.restColor = UIMuted;
+        handle.hoverColor = UIInk;
+        handle.heldColor = UIAccent;
+    }
+
+    static Material HandleMaterial()
+    {
+        EnsureFolder(MaterialFolder);
+        string path = $"{MaterialFolder}/Grab Handle.mat";
+        var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (material == null)
+        {
+            material = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            AssetDatabase.CreateAsset(material, path);
+        }
+        // Transparent, so PanelHandle can fade it in through the colour's alpha.
+        material.SetFloat("_Surface", 1);
+        material.SetFloat("_Blend", 0);
+        material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        material.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+        material.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        material.SetFloat("_ZWrite", 0);
+        material.SetOverrideTag("RenderType", "Transparent");
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        material.SetColor("_BaseColor", UILine);
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    // A capsule along x: two hemispheres joined by a cylinder.
+    static Mesh HandleMesh()
+    {
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(HandleMeshPath);
+        if (mesh != null) return mesh;
+        float s = WorldScale, r = HandleRadius * s, half = (HandleLength / 2 - HandleRadius) * s;
+        const int capRings = 6, sides = 20;
+        var profile = new List<Vector2>();   // (x, ring radius) from the left tip to the right tip
+        var centres = new List<float>();
+        for (int k = 0; k <= capRings; k++)
+        {
+            float a = Mathf.PI / 2 * k / capRings;
+            profile.Add(new Vector2(-half - r * Mathf.Cos(a), r * Mathf.Sin(a)));
+            centres.Add(-half);
+        }
+        for (int k = 0; k <= capRings; k++)
+        {
+            float a = Mathf.PI / 2 * k / capRings;
+            profile.Add(new Vector2(half + r * Mathf.Sin(a), r * Mathf.Cos(a)));
+            centres.Add(half);
+        }
+        var vertices = new List<Vector3>();
+        var normals = new List<Vector3>();
+        for (int i = 0; i < profile.Count; i++)
+            for (int j = 0; j <= sides; j++)
+            {
+                float b = 2 * Mathf.PI * j / sides;
+                var v = new Vector3(profile[i].x, profile[i].y * Mathf.Cos(b), profile[i].y * Mathf.Sin(b));
+                vertices.Add(v);
+                normals.Add((v - new Vector3(centres[i], 0, 0)).normalized);
+            }
+        var triangles = new List<int>();
+        for (int i = 0; i < profile.Count - 1; i++)
+            for (int j = 0; j < sides; j++)
+            {
+                int a = i * (sides + 1) + j, b = a + sides + 1;
+                triangles.AddRange(new[] { a, a + 1, b, b, a + 1, b + 1 });
+            }
+        // Make every face point outwards whichever way the loops above wind.
+        Vector3 p0 = vertices[triangles[6 * sides * capRings]], p1 = vertices[triangles[6 * sides * capRings + 1]], p2 = vertices[triangles[6 * sides * capRings + 2]];
+        if (Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), p0) < 0)
+            for (int t = 0; t < triangles.Count; t += 3) (triangles[t + 1], triangles[t + 2]) = (triangles[t + 2], triangles[t + 1]);
+        mesh = new Mesh { name = "Grab Handle" };
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateBounds();
+        EnsureFolder("Assets/Models/PCBuilder");
+        AssetDatabase.CreateAsset(mesh, HandleMeshPath);
+        return mesh;
+    }
+
+    [MenuItem("VR PC Builder/Refresh Grab Handles")]
+    public static void RefreshGrabHandles()
+    {
+        if (EditorApplication.isPlayingOrWillChangePlaymode)
+        {
+            Debug.LogError("Stop Play Mode before refreshing the grab handles.");
+            return;
+        }
+        var root = GameObject.Find(RootName);
+        if (root == null) return;
+        // One entry per panel (its old bar tells us the content and followers), then rebuild all four sides.
+        var panels = new Dictionary<Transform, PanelHandle>();
+        foreach (var handle in root.GetComponentsInChildren<PanelHandle>(true))
+            if (!panels.ContainsKey(handle.panel)) panels.Add(handle.panel, handle);
+        foreach (var pair in panels)
+        {
+            Transform panel = pair.Key, content = pair.Value.transform.parent;
+            var followers = pair.Value.followers;
+            foreach (var old in panel.GetComponentsInChildren<PanelHandle>(true))
+                Undo.DestroyObjectImmediate(old.gameObject);
+            var visible = panel.GetComponent<InfoPanel>() != null ? content.Find("Panel") as RectTransform : null;
+            if (visible == null) visible = (RectTransform)content;
+            GrabBar(panel, content, visible, followers);
+        }
+        int count = root.GetComponentsInChildren<PanelHandle>(true).Length;
+        EditorSceneManager.MarkSceneDirty(root.scene);
+        EditorSceneManager.SaveScene(root.scene);
+        AssetDatabase.SaveAssets();
+        Debug.Log($"PC_GRAB_HANDLES_OK: {panels.Count} panels, {count} handles; scene saved.");
     }
 
     static void BuildFlavorPanel(Transform root)

@@ -45,7 +45,7 @@ public static partial class PCBenchSetup
             Undo.DestroyObjectImmediate(info.content);
             BuildInfoContents(info, scale);
             info.content.transform.position = center;
-            GrabBar(info.transform, info.content.transform, (RectTransform)info.content.transform.Find("Panel"), null, true);
+            GrabBar(info.transform, info.content.transform, (RectTransform)info.content.transform.Find("Panel"), null);
         }
         ApplyUIStyle(root.transform);
         foreach (var component in root.GetComponentsInChildren<Component>(true))
